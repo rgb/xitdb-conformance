@@ -25,3 +25,6 @@ linked-counts-below-leaves-writes main
 linked-counts-below-leaves-writes remove_at_39
 linked-counts-below-leaves-writes get_at_39
 linked-counts-below-leaves-writes slice_at_39
+hash-map-pair-invalid-tag main
+linked-deeper-than-64 main
+sorted-deeper-than-64 main

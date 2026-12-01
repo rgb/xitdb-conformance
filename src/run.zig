@@ -70,8 +70,15 @@ const ERROR_NAMES = [_][]const u8{
     // a read, an iterator from a position or a write whose descent runs past a leaf's count
     "InvalidBTreeNode",
     // a trailer that verifies, whose root slot has a tag this version doesn't know: opening
-    // raises it, and so does the port's recover, which neither goes past it nor cuts back before
+    // raises it, and so does the port's recover, which neither goes past it nor cuts back before.
+    // since 88c63db, also a hashed pair whose key or value slot has such a tag, at a lookup
     "InvalidEnumTag",
+    // since 2b8a980: a read-only file that would have to be cut, by a transaction or a free init
+    // when there are bytes past its committed size, or by opening one cut off during its creation
+    "NonResizable",
+    // since 88c63db: a linked array list whose size would pass 2^64 - 1. and an iterator whose
+    // stack runs out, on a tree deeper than any the original writes
+    "Overflow",
 };
 
 /// what only the port raises, so only --port lets a script name them
@@ -90,9 +97,6 @@ fn checkInputName(name: []const u8) void {
         if (!std.ascii.isLower(c) and !std.ascii.isDigit(c) and c != '-') die("an input's name is lowercase letters, digits and hyphens, and \"{s}\" isn't", .{name});
     }
 }
-
-/// only a read the port corrects can raise this, so only --allow-port-differences lets a script name it
-const PORT_DIFFERENCE_ERROR_NAMES = [_][]const u8{"ExpectedSlotPosition"};
 
 // where the runner is in the script, for messages only
 
@@ -253,25 +257,20 @@ fn checkBindable(name: []const u8, what: []const u8) void {
     if (isKey(name, "root")) die("\"root\" can't be bound", .{});
 }
 
-fn checkErrorName(name: []const u8, op_name: []const u8, allow_port_differences: bool) void {
-    if (allow_port_differences) {
-        for (PORT_DIFFERENCE_ERROR_NAMES) |known| {
-            if (isKey(name, known)) return;
-        }
-    }
-    // reading a gap before the commit raises it on one storage kind and not on the others,
-    // and reading a slot set to nothing into a buffer raises it where the port doesn't.
-    // only a stream can reach it in a way that means the same everywhere.
-    // and applying bytes at 0 that are too short to be a database raises it everywhere,
-    // there and from then on when asking that database where its committed bytes end.
-    // so does opening a file too short for its database header, since 92a926e
+fn checkErrorName(name: []const u8, op_name: []const u8) void {
+    // a stream reaches it the same way everywhere, at the end of its value. so does applying
+    // bytes at 0 that are too short to be a database, there and from then on when asking that
+    // database where its committed bytes end, and opening a file too short for its database
+    // header, since 92a926e. elsewhere only a file damaged past a value's end reaches it: until
+    // 2b8a980 a buffered file's gap before its buffer raised it, and so did a slot set to nothing
+    // read into a buffer that isn't empty, both where the port didn't, and both are gone
     const end_of_stream_means_the_same = isKey(op_name, "read_stream") or isKey(op_name, "apply_replicated") or isKey(op_name, "committed_size") or isKey(op_name, "replica_state") or isKey(op_name, "reopen");
     if (port_mode) {
         for (PORT_ERROR_NAMES) |known| {
             if (isKey(name, known)) return;
         }
     }
-    if (isKey(name, "EndOfStream") and !end_of_stream_means_the_same and !allow_port_differences) {
+    if (isKey(name, "EndOfStream") and !end_of_stream_means_the_same) {
         die("expect_error can't name EndOfStream on {s}", .{op_name});
     }
     for (ERROR_NAMES) |known| {
@@ -619,7 +618,7 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
             checkKeys(op, opFields(kind_of_op), name);
 
             if (op.get("note")) |note| _ = asString(note, "note");
-            if (op.get("expect_error")) |err| checkErrorName(asString(err, "expect_error"), name, self.allow_port_differences);
+            if (op.get("expect_error")) |err| checkErrorName(asString(err, "expect_error"), name);
             switch (kind_of_op) {
                 .run_context, .db_freeze, .fail => {},
                 .close, .reopen, .recover, .raw_append, .raw_write, .raw_load, .raw_truncate, .create_database, .use, .compact, .replica_state, .replication_start, .committed_size, .read_committed, .apply_replicated => {
@@ -1881,10 +1880,12 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
         /// size, so from a key whose place is past the size, Zig goes on to the tree's end. The port
         /// gives nothing. (From a position the tree doesn't have, Zig raises InvalidBTreeNode at the
         /// iterator since 274418f, as the port does, so that's no longer a difference.)
+        /// A rank that fails, on a tree followed for more than 64 levels since c126134, leaves the
+        /// iterator to give its own answer, as this only looks for the difference.
         fn checkStartFromKey(self: *Self, cursor: RO, key: []const u8) !void {
             const tag = (try cursor.slot()).tag;
             if (tag != .sorted_map and tag != .sorted_set) return;
-            const place = try (try DB.SortedMap(.read_only).init(cursor)).rank(key);
+            const place = (try DB.SortedMap(.read_only).init(cursor)).rank(key) catch return;
             if (place > try cursor.count()) self.portDiffers("an iterator starting from a key whose place is past its collection's size");
         }
 
@@ -1911,24 +1912,13 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
             return position >= iter.core.size;
         }
 
-        /// Cursor.reader takes a short value's length from the cursor and its bytes from
-        /// the file, and needs the slot's position for that
+        /// Cursor.reader raises UnexpectedTag on a slot set to nothing, where the port gives an
+        /// empty stream. (A short value it took from the file, by the slot's position, until
+        /// 2b8a980, which serves the cursor's own slot as the port does, so that's no longer a
+        /// difference.)
         fn checkStreamable(self: *Self, cursor: anytype) !void {
             const slot = try cursor.slot();
-            switch (slot.tag) {
-                .none => self.portDiffers("streaming a slot set to nothing"),
-                .short_bytes => {
-                    const position = cursor.slot_ptr.position orelse return self.portDiffers("streaming a short value from a cursor with no position");
-                    if (position == ROOT_HEADER_START) return;
-                    var reader = cursor.db.core.reader();
-                    try reader.seekTo(position);
-                    var bytes: [9]u8 = undefined;
-                    try reader.interface.readSliceAll(&bytes);
-                    const current: Slot = @bitCast(std.mem.readInt(u72, &bytes, .big));
-                    if (!current.eql(slot)) self.portDiffers("streaming a short value after its slot has been overwritten");
-                },
-                else => {},
-            }
+            if (slot.tag == .none) self.portDiffers("streaming a slot set to nothing");
         }
 
         fn streamStep(self: *Self, reader: anytype, step: ObjectMap) !void {
@@ -2298,10 +2288,7 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
                     const size = asInt(usize, op.get("size").?, "size");
                     const buffer = self.arena.alloc(u8, size) catch die("out of memory", .{});
                     const got = switch (self.anyCursor(cursorName(op))) {
-                        inline .rw, .ro => |c| blk: {
-                            if (size > 0 and (try c.slot()).tag == .none) self.portDiffers("reading a slot set to nothing into a buffer that isn't empty");
-                            break :blk try c.readBytesObject(buffer);
-                        },
+                        inline .rw, .ro => |c| try c.readBytesObject(buffer),
                         else => unreachable,
                     };
                     self.checkBytes(op, got);

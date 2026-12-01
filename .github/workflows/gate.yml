@@ -74,7 +74,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: xit-vcs/xitdb
-          ref: 274418f6ac1c37bccbe7e8e6f212dc123bca4843
+          ref: 88c63db52169fec4e377cd1904cd6fee97480766
           path: xitdb
 
       - name: Check the original's commit

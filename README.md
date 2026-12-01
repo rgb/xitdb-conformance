@@ -75,7 +75,7 @@ Anywhere else, `check.sh` fails at once with `failed to open ../../xitdb`. A sym
 works as well.
 
 `.github/workflows/gate.yml` runs `check.sh` on a self-hosted macOS runner at every push and pull request. It checks
-this repository out, with its history, at `xitdb-swift/conformance` and clones `xit-vcs/xitdb` at `274418f`, the commit
+this repository out, with its history, at `xitdb-swift/conformance` and clones `xit-vcs/xitdb` at `88c63db`, the commit
 the fixtures come from, into `xitdb` beside it, which is where `build.zig.zon` looks; when the fixtures follow another
 commit, the ref in the workflow moves with them. The runner needs Zig 0.17.1 and git (the Xcode Command Line Tools) on
 its PATH, and nothing else.
@@ -140,9 +140,10 @@ Zig, `gen` can write something else for the same seed, and that isn't a reason t
    keeping away from something that's now safe does no harm.
 
 `tests/zig-commits.txt` says which fixtures need a later commit, which is what's left for the fixes branch now that most
-variants have the same bytes on both. That branch is `fix-findings-v3` on `rgb/xitdb`
-(https://github.com/rgb/xitdb/tree/fix-findings-v3), on `274418f`, and the commit the file names is its tip when they were
-made. `fix-findings-v2`, on `89da8e7`, stays at `bd6abc3` for the commits of this repository that named it.
+variants have the same bytes on both. That branch is `fix-findings-v4` on `rgb/xitdb`
+(https://github.com/rgb/xitdb/tree/fix-findings-v4), on `88c63db`, and the commit the file names is its tip when they were
+made. `fix-findings-v3`, on `274418f`, stays at `6b48d2d`, and `fix-findings-v2`, on `89da8e7`, at `bd6abc3`, for the
+commits of this repository that named them.
 `PORT-IMPACT.md` has why.
 
 **What the port refuses** doesn't need another Zig, as a guard writes nothing. A script that does it goes in
@@ -151,8 +152,8 @@ something worth having. The fixtures only ever come from `run --port`.
 
 ## Following the original
 
-When upstream moves on, the fixtures follow it as a whole, as they did from `6b93af1` to `89da8e7` (D31) and from there to
-`274418f` (brief conformance-10). `check.sh` says how the pin stands at every run: `./upstream.sh` asks for upstream's
+When upstream moves on, the fixtures follow it as a whole, as they did from `6b93af1` to `89da8e7` (D31), from there to
+`274418f` (brief conformance-10), and on to `88c63db` (brief conformance-11). `check.sh` says how the pin stands at every run: `./upstream.sh` asks for upstream's
 HEAD with `git ls-remote`, which fetches nothing, and compares it with the pin and with the last line of
 `tests/upstream.txt`, the record kept by hand of each time someone held the pin against upstream and what was decided. It
 never fails the gate: a pin behind upstream is a fact to act on. Without a network it says so after about ten seconds,

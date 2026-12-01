@@ -228,6 +228,9 @@ const WANT = [_][]const u8{
     "error:TargetNotEmpty",
     "error:InvalidRange",
     "error:InvalidBTreeNode",
+    "error:InvalidEnumTag",
+    "error:NonResizable",
+    "error:Overflow",
 };
 
 fn fail(comptime fmt: []const u8, args: anytype) noreturn {

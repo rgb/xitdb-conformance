@@ -4,3 +4,4 @@
 #
 #   date        upstream's HEAD                           what was decided
 2026-11-17 274418f6ac1c37bccbe7e8e6f212dc123bca4843 followed, from 89da8e7 (brief conformance-10)
+2026-12-01 88c63db52169fec4e377cd1904cd6fee97480766 followed, from 274418f (brief conformance-11)

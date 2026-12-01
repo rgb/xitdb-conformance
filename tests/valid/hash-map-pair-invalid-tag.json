@@ -1,0 +1,28 @@
+{
+  "format": "xitdb-script/1",
+  "description": "A hashed pair whose value slot, or key slot, has a tag that doesn't exist, made by writing the tag byte 7f into the pair, which lies inside the committed data. Since 88c63db a lookup that reaches such a pair raises InvalidEnumTag, before it compares the hash, so a key that only shares the pair's slots raises it too, and so do a write and a remove. Until then the pair came out as a cursor. What doesn't reach the pair is untouched: another key, and a new key put in a free slot.",
+  "hash_size": 20,
+  "hash_id": "sha1",
+  "file_id": "00000000000000c9",
+  "ops": [
+    {"op": "write_path", "on": "root", "path": [{"hash_map_init": {}}, {"ctx": {"as": "m", "ops": [{"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "a"}}}, {"write": {"uint": 1}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "b"}}}, {"write": {"uint": 2}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "c"}}}, {"write": {"uint": 3}}]}]}}]},
+    {"op": "close"},
+    {"op": "raw_write", "offset": 239, "bytes": {"hex": "7f"}, "note": "a's value slot: the hash, the key slot, then the value slot"},
+    {"op": "raw_write", "offset": 450, "bytes": {"hex": "7f"}, "note": "c's key slot"},
+    {"op": "reopen"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "a"}}}], "expect_error": "InvalidEnumTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"kv_pair": {"sha1": "a"}}}], "expect_error": "InvalidEnumTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"key": {"sha1": "a"}}}], "expect_error": "InvalidEnumTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"hex": "87f7e437faa5a7fce15d1ddcb9eaeaea377667b8"}}}], "expect_error": "InvalidEnumTag", "note": "a key that isn't there, whose slots lead to a's pair"},
+    {"op": "write_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "a"}}}, {"write": {"uint": 9}}], "expect_error": "InvalidEnumTag"},
+    {"op": "write_path", "on": "root", "path": [{"hash_map_remove": {"sha1": "a"}}], "expect_error": "InvalidEnumTag"},
+    {"op": "write_path", "on": "root", "path": [{"hash_map_get": {"value": {"hex": "87f7e437faa5a7fce15d1ddcb9eaeaea377667b8"}}}, {"write": {"uint": 9}}], "expect_error": "InvalidEnumTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "c"}}}], "expect_error": "InvalidEnumTag"},
+    {"op": "write_path", "on": "root", "path": [{"hash_map_remove": {"sha1": "c"}}], "expect_error": "InvalidEnumTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "b"}}}], "as": "v"},
+    {"op": "read_uint", "on": "v", "expect": 2},
+    {"op": "write_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "e"}}}, {"write": {"uint": 4}}], "note": "a key whose first slot is free"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "e"}}}], "as": "v"},
+    {"op": "read_uint", "on": "v", "expect": 4}
+  ]
+}

@@ -1,4 +1,4 @@
-{ "format": "xitdb-script/1", "description": "Finding 9, as the port does it: a stream of a short value serves the cursor's own slot, so it gives what the cursor holds.", "hash_size": 20, "hash_id": "sha1", "file_id": "0011223344556677",
+{ "format": "xitdb-script/1", "description": "Finding 9: a stream of a short value serves the cursor's own slot, so after the slot has been overwritten it gives what the cursor holds. The original does this since 2b8a980, by the same change as the fixes branch. Until then it took the length from the cursor and the bytes from the file, and gave neither value, which the port corrected, and this was a pair in tests/port-differs until the pin moved to 88c63db.", "hash_size": 20, "hash_id": "sha1", "file_id": "0011223344556677",
   "ops": [
     { "op": "write_path", "on": "root", "path": [{ "hash_map_init": {} }, { "ctx": { "as": "m", "ops": [
       { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "text" } } }, { "write": { "bytes": "shortstr" } }], "as": "text" },

@@ -1379,33 +1379,37 @@ fn recoveryCutDuringCreation(w: *Io.Writer) !void {
 }
 
 fn recoveryCutDuringCreationReadOnly(w: *Io.Writer) !void {
-    var s = try begin(w, "The cuts of recovery-cut-during-creation, opened read-only. Truncating a read-only file does nothing, so Database.init can't create it again: it opens as a database without a first commit, and the file stays as it was. Its committed size raises EndOfStream if the file is too short to hold one, and InvalidDatabase otherwise, and its replica state is zero and zero. Shorter than the database header, it raises EndOfStream. Each cut is of the last, as nothing changes the file in between.");
+    var s = try begin(w, "The cuts of recovery-cut-during-creation, opened read-only. Database.init cuts such a file to nothing to create it again, and since 2b8a980 a read-only file that can't be cut says so: the open raises NonResizable, the database stays closed, and the file stays as it was. Until then the cut was silently not done, and the file opened as a database without a first commit. Shorter than the database header, it raises EndOfStream first. One byte bigger than a new database it isn't cut, so it opens read-only as a database without a first commit, whose committed size raises InvalidDatabase and whose replica state is zero and zero. Each cut is of the last, as nothing changes the file in between.");
     try s.op("{{\"op\":\"close\"}}", .{});
     try s.op("{{\"op\":\"raw_write\",\"offset\":24,\"bytes\":{{\"hex\":\"0000000000000000\"}},\"note\":\"the committed size, which creating writes last\"}}", .{});
+    try biggerReadOnly(&s, 58);
     var length: u64 = 57;
     while (length >= 1) : (length -= 1) {
-        try cutReadOnly(&s, length, 32);
+        try cutReadOnly(&s, length);
     }
     try s.op("{{\"op\":\"raw_load\",\"input\":\"v1-new\"}}", .{});
     try s.op("{{\"op\":\"raw_write\",\"offset\":29,\"bytes\":{{\"hex\":\"0000000000000000\"}}}}", .{});
+    try biggerReadOnly(&s, 63);
     length = 62;
     while (length >= 1) : (length -= 1) {
-        try cutReadOnly(&s, length, 37);
+        try cutReadOnly(&s, length);
     }
     try end(w);
 }
 
-/// `data_start` is where the committed size ends, so a shorter file can't hold one
-fn cutReadOnly(s: *S, length: u64, data_start: u64) !void {
-    try s.op("{{\"op\":\"raw_truncate\",\"length\":{d}}}", .{length});
-    if (length < 20) {
-        try s.op("{{\"op\":\"reopen\",\"read_only\":true,\"expect_error\":\"EndOfStream\",\"note\":\"{d} bytes\"}}", .{length});
-        return;
-    }
-    try s.op("{{\"op\":\"reopen\",\"read_only\":true,\"note\":\"{d} bytes\"}}", .{length});
-    try s.op("{{\"op\":\"committed_size\",\"expect_error\":\"{s}\"}}", .{if (length < data_start) "EndOfStream" else "InvalidDatabase"});
+/// one byte past a new database of the file's version, which opening doesn't cut
+fn biggerReadOnly(s: *S, length: u64) !void {
+    try s.op("{{\"op\":\"raw_append\",\"bytes\":\"x\"}}", .{});
+    try s.op("{{\"op\":\"reopen\",\"read_only\":true,\"note\":\"{d} bytes: bigger than a new database, so it isn't cut\"}}", .{length});
+    try s.op("{{\"op\":\"committed_size\",\"expect_error\":\"InvalidDatabase\"}}", .{});
     try s.op("{{\"op\":\"replica_state\",\"as\":\"state\"}}", .{});
     try s.op("{{\"op\":\"close\"}}", .{});
+}
+
+fn cutReadOnly(s: *S, length: u64) !void {
+    try s.op("{{\"op\":\"raw_truncate\",\"length\":{d}}}", .{length});
+    const err = if (length < 20) "EndOfStream" else "NonResizable";
+    try s.op("{{\"op\":\"reopen\",\"read_only\":true,\"expect_error\":\"{s}\",\"note\":\"{d} bytes\"}}", .{ err, length });
 }
 
 const SCRIPTS = [_]Script{

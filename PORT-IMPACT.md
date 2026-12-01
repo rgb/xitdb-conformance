@@ -276,7 +276,7 @@ The port freezes after the join, as the fix branch does. Every script with a con
 <!-- list 22 -->
 - `tests/generated`: compact-202 (1), compact-203 (1), compact-205 (4), compact-206 (3), gen-1 (2), gen-10 (2), gen-11 (3), gen-13 (4), gen-16 (1), gen-17 (4), gen-4 (2), gen-7 (2), gen-8 (2), reads-101 (1), reads-103 (4), reads-106 (1), reads-112 (1), replica-302 (2), replica-304 (1), replica-305 (2)
 - `tests/undefined`: concat-stale-slot (2)
-- `tests/valid`: body-write-after-freeze (1), deep-linked (1), every-construct-linked (2)
+- `tests/valid`: body-write-after-freeze (1), deep-linked (1), every-construct-linked (2), linked-concat-overflow (128), linked-deeper-than-64 (1)
 <!-- end -->
 
 Only two have different bytes on `d6f3fee`, and on `185af01`, which has the same fix. They're only for Zig now, because of
@@ -289,7 +289,9 @@ variant:
 | `compact-205` | top-level op 27, at its callback's op 66, the first write after the concat at op 53. It writes through `{"linked_array_list_get": 20}` | The same, but the node concerned is the new root that the join made. The difference is exactly one branch node, so the leaf under it comes out the same on both | 274 bytes longer, from that op to the end of `main`, which is one branch node (2 + 16 × 17). **The target of its compaction is the same**, apart from its commit ID and checksum, as compaction goes by what's there and not where. So only `main`'s expected file changes |
 
 The other scripts in the list have the same bytes on `d6f3fee`, so nothing happens to them. That's measured, by
-`second-zig.sh`. I haven't gone through why for each of them.
+`second-zig.sh`. I haven't gone through why for each of them. Of those added since, `linked-concat-overflow` and
+`linked-deeper-than-64` (2026-12-01) can't differ: each concat in them is the last write in its transaction, or raises and
+fails it.
 
 **`concat-stale-slot--port`** is `tests/undefined/concat-stale-slot` with what the port does (C1, brief conformance-10): two
 concats, appends, a slot read through a cursor from before the map moved, and in a later transaction an append to the list
@@ -654,12 +656,52 @@ then the header, as the original's is, and its first split has written before th
 other writes commit with the original's bytes, as they write nothing before their checks. That's work for the port only if its write descents lack the leaf check, which its
 reads already have.
 
+## Upstream's 88c63db: what moves, what closes, and what's new
+
+Upstream moved six commits past `274418f` between 2026-11-21 and 2026-11-29, and the pin followed on 2026-12-01 (brief
+conformance-11). `./follow.sh ../../xitdb 88c63db` found that four of them move nothing: `595ebcb` (an iterator counts an
+element once it has found it), `c126134` (a b-tree is followed for 64 levels at most), `fad4d70` (the README and tests
+only) and `2904d47` (iterators built in place). The other two:
+
+| Entry | Finding | Upstream's change | What happens |
+|---|---|---|---|
+| `deep-sorted`, `deep-sorted-existing`, `iterator-tiers-sorted`, `compact-sorted-separators`, `compact-sorted-history`, `compact-sorted-removed-separators` | none | `88c63db`: when a sorted map's or set's branch splits, the new right half's first separator slot, which nothing reads, is left empty, where it was a copy of the separator that moves up | Move. Same lengths, nine bytes a split, from the first split of a branch, which is at the 137th new key in ascending order, and the 152nd in descending, at the earliest. A compaction copies the slot as it finds it. **A port that passed at `274418f` fails these six until its split does the same** |
+| `read-only-at-end`, `read-only-leftovers`, `recovery-cut-during-creation-read-only`, `replica-306` | none | `2b8a980`: cutting a read-only file raises the system's error, `NonResizable`, where it was silently not done | Follow: a free init or a transaction with bytes past the committed size raises it, and opening read-only a file cut off during its creation does. `gen` writes `NonResizable` for a read-only write after a lost commit. Whether a port may keep the old behaviour is open; below |
+| `tests/port-differs/none-into-buffer` | 8 | `2b8a980`: a slot set to nothing reads into any buffer as empty | Closes, by the fixes branch's own line. The pair is gone, and the port's script is an ordinary fixture, `tests/valid/none-into-buffer` |
+| `tests/port-differs/stream-short-no-position`, `tests/port-differs/stream-short-overwritten` | 9 | `2b8a980`: a short value streams from the cursor's own slot | Close, by the same change as the fixes branch. Both are ordinary fixtures |
+| `tests/invalid/expect-end-of-stream-on-bytes-into` | 8, 10 | `2b8a980`: neither a slot set to nothing nor a buffered file's gap raises `EndOfStream` on a read | Kept, with the reason rewritten in a note: a read reaches `EndOfStream` now only on a file damaged past a value's end, so the name stays kept to the ops where it means the same everywhere. `run` no longer lets `--allow-port-differences` name it elsewhere, as no pair needs it |
+| the four fixtures in `tests/zig-commits.txt` | 17, 22 | none of what they reach | Their expected files come from `fix-findings-v4` at `33ffffc`, the branch carried onto `88c63db`, where two of its nine commits keep only their tests, as upstream took their changes |
+
+`tests/undefined` ends as it did: every case gives the exit status pinned for `274418f`, and `sorted_frozen_clone_remove`
+and `counted_frozen_clone_remove` still panic from a count that underflows.
+
+**What no script reached until now**, which the pin's new fixtures hold a port to:
+
+| Script | Upstream's change | What a port must do |
+|---|---|---|
+| `linked-concat-overflow` | `88c63db` | raise `Overflow` from a linked array list's append, insert and concat when the size would pass 2⁶⁴ − 1, before anything is written, so the failed transaction leaves the file as it was |
+| `replicate-copy-too-short` | `2b8a980` | raise `InvalidRange` from a copy at 0 too short for the headers and a trailer, by the version in the bytes, and from an end past 2⁶⁴, and leave the database as it was |
+| `rank-other-kinds` | `88c63db` | `rank` on another kind raises `UnexpectedTag`, on nothing it's 0 |
+| `hash-map-deeper-than-64` | `88c63db` | write, read, iterate and remove in a hash map as deep as 64-byte hashes go, 128 levels, with the original's bytes |
+| `hash-map-pair-invalid-tag` | `88c63db` | raise `InvalidEnumTag` from a lookup, write or remove that reaches a pair whose key or value slot has a tag that doesn't exist, before comparing the hash |
+| `linked-deeper-than-64`, `sorted-deeper-than-64` | `c126134`, `595ebcb`, `88c63db` | follow 64 nodes at most and raise `InvalidBTreeNode` past them, on reads, writes and `rank`; raise `Overflow` from an iterator whose stack of 64 levels runs out, the same error each time `next` is called again; refuse a branch with no children |
+
+**The four read-only scripts, if a port may differ.** Each meets `NonResizable` in one place that one thing writes:
+`read-only-at-end` at ops[4], `read-only-leftovers` at ops[7], `recovery-cut-during-creation-read-only` at every
+`reopen` from `cutReadOnly` in `src/longscripts.zig`, and `replica-306` at ops[21] from one line of `gen`. If the port
+follows the original, nothing more is needed. If it keeps the old behaviour, each becomes a pair in `tests/port-differs/`,
+as the reads the port corrects are: today's script as `<name>.zig.json`, and the script as it was at `4ccfc3c` as
+`<name>.port.json`. `run` gets a guard that refuses, in a valid script, a transaction or a free init on a read-only file with
+bytes past its committed size, and a read-only `reopen` of a file cut off during its creation, `gen` keeps a read-only
+reopen to a file with nothing past its committed size, which changes `replica-306`, and the gate's count of pairs goes from
+three to six. That's a few hours, and a run of `fixtures.sh` and `check.sh`.
+
 ## What this doesn't cover
 
 - **Finding 24** goes when finding 1's guard comes in, except by the internal path API. `tests/dump/dangling` is the only
   script that does this, and `gen` keeps away from it.
-- **The fixes the port already has**, which are 8, 9, 21 and 26, are in `tests/port-differs/`, and no valid script relies on
-  them. Findings 10, 11 and 15 are the same: `run` and `check.sh` keep them out of the scripts.
+- **The fixes the port already has**, which are 21 and 26, are in `tests/port-differs/`, and no valid script relies on
+  them. 8 and 9 were too, until the original took them in `2b8a980`. Findings 10, 11 and 15 are the same: `run` and `check.sh` keep them out of the scripts.
 - **The notes go by what a script does, not what it means.** A script is listed if it does the thing, even if it makes no
   difference to its bytes, like `reads-101`. And "a cursor made before a freeze" is by name: two names for one slot count
   separately.

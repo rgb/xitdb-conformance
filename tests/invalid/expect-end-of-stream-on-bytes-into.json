@@ -1,4 +1,4 @@
 { "format": "xitdb-script/1", "description": "expected failure: expect_error can't name EndOfStream on", "hash_size": 20, "hash_id": null, "file_id": "0000000000000001",
   "ops": [
-    { "op": "read_bytes_into", "on": "root", "size": 1, "expect_error": "EndOfStream" }
+    { "op": "read_bytes_into", "on": "root", "size": 1, "expect_error": "EndOfStream", "note": "Until 2b8a980 a slot set to nothing, read into a buffer that isn't empty, raised EndOfStream where the port gives empty bytes, and so did a buffered file's gap before its buffer, where the other kinds read zeros. Both are gone, so a read reaches EndOfStream only on a file damaged past a value's end, which no script reaches, and the name stays kept to the ops where it means the same in every runner: a stream, a copy, a committed size and an open (section 7)" }
   ] }

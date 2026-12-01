@@ -1,0 +1,32 @@
+{
+  "format": "xitdb-script/1",
+  "description": "rank on what isn't a sorted map or set raises UnexpectedTag, going by the tag alone, and on a slot with nothing in it it's 0. Since 88c63db SortedMap.rank checks the tag itself, as well as init, which is what a script reaches, as it makes the wrapper and calls rank at once: a wrapper kept while its slot changes to another kind can't be written in a script.",
+  "hash_size": 20,
+  "hash_id": "sha1",
+  "file_id": "00000000000000c5",
+  "ops": [
+    {"op": "write_path", "on": "root", "path": [{"hash_map_init": {}}, {"ctx": {"as": "m", "ops": [{"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "sorted"}}}, {"sorted_map_init": {}}, {"ctx": {"as": "s", "ops": [{"op": "write_path", "on": "s", "path": [{"sorted_map_get": {"value": "a"}}, {"write": {"uint": 1}}]}, {"op": "write_path", "on": "s", "path": [{"sorted_map_get": {"value": "c"}}, {"write": {"uint": 3}}]}]}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "set"}}}, {"sorted_map_init": {"set": true}}, {"sorted_map_get": {"key": "a"}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "hash"}}}, {"hash_map_init": {}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "counted"}}}, {"hash_map_init": {"counted": true}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "list"}}}, "array_list_init"]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "linked"}}}, "linked_array_list_init"]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "uint"}}}, {"write": {"uint": 5}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "bytes"}}}, {"write": {"bytes": "a value too long to fit in a slot"}}]}, {"op": "write_path", "on": "m", "path": [{"hash_map_get": {"value": {"sha1": "nothing"}}}, {"write": {"slot": null}}]}]}}]},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "sorted"}}}], "as": "sorted"},
+    {"op": "rank", "on": "sorted", "key": "b", "expect": 1},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "set"}}}], "as": "set"},
+    {"op": "rank", "on": "set", "key": "b", "expect": 1},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "nothing"}}}], "as": "nothing"},
+    {"op": "rank", "on": "nothing", "key": "b", "expect": 0},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "hash"}}}], "as": "hash"},
+    {"op": "rank", "on": "hash", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "counted"}}}], "as": "counted"},
+    {"op": "rank", "on": "counted", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "list"}}}], "as": "list"},
+    {"op": "rank", "on": "list", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "linked"}}}], "as": "linked"},
+    {"op": "rank", "on": "linked", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "uint"}}}], "as": "uint"},
+    {"op": "rank", "on": "uint", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "read_path", "on": "root", "path": [{"hash_map_get": {"value": {"sha1": "bytes"}}}], "as": "bytes"},
+    {"op": "rank", "on": "bytes", "key": "b", "expect_error": "UnexpectedTag"},
+    {"op": "rank", "on": "root", "key": "b", "expect_error": "UnexpectedTag", "note": "the root, a hash map"},
+    {"op": "create_database", "name": "empty", "file_id": "00000000000000c6"},
+    {"op": "use", "name": "empty"},
+    {"op": "rank", "on": "root", "key": "b", "expect": 0, "note": "an empty root"}
+  ]
+}

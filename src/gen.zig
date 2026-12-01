@@ -1608,9 +1608,12 @@ fn Gen(comptime HashInt: type) type {
                     try self.reopen(true);
                     try self.readSomething("root", self.db.rootCursor());
                     // the memory kind used here can't be read-only, so what a write does is
-                    // written down without doing it. run and check.sh hold it to that.
+                    // written down without doing it. run and check.sh hold it to that. a write
+                    // starts by cutting what's past the committed size, which a read-only file
+                    // refuses since 2b8a980, and otherwise it fails when it writes
+                    const leftovers = self.buffer.written().len > try self.db.committedSize();
                     try self.beginOp();
-                    try self.w.writeAll("{\"op\":\"write_path\",\"on\":\"root\",\"path\":[\"array_list_init\",\"array_list_append\",{\"write\":{\"uint\":1}}],\"expect_error\":\"WriteFailed\"}");
+                    try self.w.print("{{\"op\":\"write_path\",\"on\":\"root\",\"path\":[\"array_list_init\",\"array_list_append\",{{\"write\":{{\"uint\":1}}}}],\"expect_error\":\"{s}\"}}", .{if (leftovers) "NonResizable" else "WriteFailed"});
                     try self.closeDatabase();
                     try self.reopen(false);
                 } else if (r < 70) {

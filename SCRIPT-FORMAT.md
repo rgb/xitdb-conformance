@@ -282,7 +282,8 @@ take either kind. `size`, `buffer_size` and the sizes in `read_stream`'s steps g
 bytes.
 
 `read_bytes` and `read_bytes_into` raise `StreamTooLong` when the value is longer than `max_size` or `size`, and a
-format tag doesn't count towards that. A slot with nothing in it fits in any `max_size`, and in a `size` of 0.
+format tag doesn't count towards that. A slot with nothing in it fits in any `max_size` and any `size`, and is empty bytes.
+Until `2b8a980` a `size` above 0 raised `EndOfStream` on it.
 
 **`writer`** is one op from opening the writer to finishing it, so nothing else can happen in between:
 
@@ -314,9 +315,10 @@ left. A format tag isn't part of a value's stream. A failed step ends the op, as
 reader afterwards. What a stream gives doesn't depend on `buffer_size`, so a runner whose reader has no such thing
 ignores it. `tests/valid/reads-stream.json` holds Zig to that with several sizes.
 
-A stream raises `UnexpectedTag` on anything but a byte value. Three uses of it are for the port to correct
-([section 10](#what-the-port-corrects)), and a valid script doesn't contain them: on a slot with nothing in it, and on a
-`short_bytes` slot from a cursor with no position, or whose slot has since been overwritten.
+A stream raises `UnexpectedTag` on anything but a byte value. One use of it is for the port to correct
+([section 10](#what-the-port-corrects)), and a valid script doesn't contain it: on a slot with nothing in it. A `short_bytes`
+value streams from the cursor's own slot since `2b8a980`, with or without a position, and after the slot has been
+overwritten.
 
 **`iterator`** makes an iterator on `on`:
 
@@ -394,10 +396,12 @@ What happens to **bytes past the committed size**:
 | one init part matching the root's tag ([section 8](#8-transactions-and-commit-ids)) | are truncated, with no commit |
 | any transaction, whether it commits or fails | are truncated |
 
-On a **read-only file**, reads work. A transaction fails with `WriteFailed` and leaves the file as it was. A free init
-still works, and truncating silently does nothing, so bytes past the committed size stay. For the same reason a file
-cut off during its creation, opened read-only, isn't created again: it opens as a database without a first commit and
-stays as it was, and its `committed_size` raises `EndOfStream` if the file is too short to hold one.
+On a **read-only file**, reads work. A transaction fails with `WriteFailed` and leaves the file as it was. Since
+`2b8a980`, what would have to cut a read-only file raises `NonResizable`, the system's error, where until then the cut
+was silently not done. A transaction and a free init cut what's past the committed size first, so with bytes there they
+raise it, and the bytes stay. `reopen` cuts a file cut off during its creation to nothing, to create it again, so read-only
+it raises it, the database stays closed, and the file stays as it was. Such a file one byte bigger than a new database
+isn't cut, and opens read-only as a database without a first commit.
 
 ### Several databases
 
@@ -595,18 +599,20 @@ Truncating is all a rollback does, so it doesn't undo a write that landed before
 | `NestedTopLevelWrite` | a non-empty write path on a root cursor inside a transaction |
 | `PathPartMustBeAtEnd` | a `ctx` part that isn't last |
 | `ScriptAbort` | the `fail` op. It isn't an engine error, but it travels like one |
-| `WriteFailed` | a transaction on a read-only file |
+| `WriteFailed` | a transaction on a read-only file with nothing past its committed size |
+| `NonResizable` | since `2b8a980`, a read-only file that would have to be cut: a transaction or a free init with bytes past its committed size, and `reopen` on a file cut off during its creation, no bigger than a new database. It's the system's error for cutting a file not open for writing, which Zig names so for the `EINVAL` macOS and Linux give |
 | `StaleCursor`, `PoisonedTransaction`, `UntrustedRootHeader`, `EmptyLastMoment`, `StructuralSlot`, `ImmutableBytes` | only with `--port`, and in the port ([section 11](#what-the-port-does)) |
 | `InvalidDatabase` | `reopen`: a bad magic number, a committed size above 0 and below a new database's size, or a last trailer whose checksum doesn't match. `apply_replicated`: bytes that don't end in a trailer, or in one for another file. `read_committed` from 0: an `end` that isn't the end of a trailer. On a database without a first commit: `committed_size`, `apply_replicated` at any `start` but 0, and every read and write through the root |
 | `InvalidVersion` | `reopen`: a version other than 1 and 2 |
 | `InvalidHashSize` | `reopen`: a hash size in the header other than the one stated |
 | `TruncatedDatabase` | `reopen`: a committed size past the end of the file |
-| `EndOfStream` | `read_stream`: a `read_all` that wants more than there is. `apply_replicated`: a stream that stops before `len`, with `stream_short_by`. `reopen`: a file shorter than its database header. `committed_size`: a database without a first commit whose file is too short to hold a committed size, which is one cut off during its creation and opened read-only. It can't be named on any other op |
+| `EndOfStream` | `read_stream`: a `read_all` that wants more than there is. `apply_replicated`: a stream that stops before `len`, with `stream_short_by`. `reopen`: a file shorter than its database header. `committed_size`: until `2b8a980`, a database without a first commit whose file was too short to hold a committed size, which was one cut off during its creation and opened read-only, and which can't be opened read-only now. It can't be named on any other op |
 | `StreamTooLong` | `read_bytes`, `read_bytes_into`: a value longer than `max_size` or `size` |
 | `TargetNotEmpty` | `compact`: a target with something in its root |
-| `InvalidRange` | `read_committed`: a `start` after `end`, an `end` past the committed size, or a `start` above 0 that's before the committed data. `apply_replicated`: a `start` that isn't 0 or the committed size, and at 0, fewer bytes than the database header and the root header after it |
-| `InvalidEnumTag` | a trailer whose checksum verifies but whose root slot has a tag this version doesn't know: `reopen`, and the port's `recover`, which refuses it as opening does and changes nothing. Only a writer that knows more tags than this version writes one, so a script makes it with `raw_write`, checksum and all |
-| `InvalidBTreeNode` | a descent by rank that runs past a leaf's count, below the size its header gives: a read by position (`sorted_map_get_index`, `linked_array_list_get`), an `iterator` with `from_index`, and since `274418f` a linked array list's append, insert, remove, slice and get in a write path. Only a tree whose header disagrees with it has such a position, which takes an undefined use to make (section 10), so a script meets one only in an input made that way |
+| `InvalidRange` | `read_committed`: a `start` after `end`, an `end` past the committed size, or a `start` above 0 that's before the committed data. `apply_replicated`: a `start` that isn't 0 or the committed size, a `start` whose end, with the bytes' length, passes 2⁶⁴, and at 0, fewer bytes than the database header, the root header and a trailer after them, by the version in the bytes. Until `2b8a980` the trailer wasn't counted, and a copy that short emptied the file and failed with `InvalidDatabase` |
+| `InvalidEnumTag` | a trailer whose checksum verifies but whose root slot has a tag this version doesn't know: `reopen`, and the port's `recover`, which refuses it as opening does and changes nothing. Only a writer that knows more tags than this version writes one, so a script makes it with `raw_write`, checksum and all. Since `88c63db`, also a hash map's lookup, write or remove that reaches a pair whose key or value slot has such a tag, before it compares the hash, which only a damaged file has (`hash-map-pair-invalid-tag`) |
+| `InvalidBTreeNode` | a descent by rank that runs past a leaf's count, below the size its header gives: a read by position (`sorted_map_get_index`, `linked_array_list_get`), an `iterator` with `from_index`, and since `274418f` a linked array list's append, insert, remove, slice and get in a write path. Only a tree whose header disagrees with it has such a position, which takes an undefined use to make (section 10), so a script meets one only in an input made that way. Since `c126134`, also a read, write or `rank` that follows more than 64 nodes down a linked array list's or sorted map's tree, and since `88c63db` a branch node with no children wherever a node is read. Only a damaged file has either (`linked-deeper-than-64`, `sorted-deeper-than-64`) |
+| `Overflow` | since `88c63db`, `linked_array_list_append`, `linked_array_list_insert` and `linked_array_list_concat` when the list's size would pass 2⁶⁴ − 1, before anything is written (`linked-concat-overflow`). And an iterator whose stack runs out, which has a level for each level of a tree, and room for 64 at a hash size of 20: `next`, and `iterator` with `from_index` or `from_key`, which build the stack at once. That takes a tree deeper than any the original writes |
 
 The engine has more errors than these, like `KeyOffsetExceeded`. Reaching them takes an undefined use, a corrupt file,
 or a call scripts can't make.
@@ -808,16 +814,13 @@ path API. What it does depends on the collection, since only the trees index a n
 ### What the port corrects
 
 The user has decided that the port differs from Zig in these reads from the start, so a valid script can't use them
-(findings 8, 9, 21 and 26 in `director/zig-findings.md`). A second runner doesn't need to do anything about them, and `run`
+(findings 21 and 26 in `director/zig-findings.md`, and the director's ruling on an iterator from a key). A second runner doesn't need to do anything about them, and `run`
 fails on a script that uses them, unless it's given `--allow-port-differences`. `tests/port-differs/` has a pair of
 scripts for each, one with what Zig does and one with what the port does.
 
 | Use | Zig | The port |
 |---|---|---|
-| `read_bytes_into` with a `size` above 0, on a slot with nothing in it | `EndOfStream` | it's empty |
 | `read_stream` on a slot with nothing in it | `UnexpectedTag` | an empty stream |
-| `read_stream` on a `short_bytes` slot from a cursor with no position, which is a key from `{"sorted_map_get": {"key": ...}}`, or the key `read_key_value_pair` gives for a set's key-only entry reached by `{"sorted_map_get": {"kv_pair": ...}}` in a read path, which leaves the entry where it is with no position. That's what a wrapper's `getKeyValuePair` does on a sorted map made over a set, read-only, or after a writable init has retagged the set as a map. Since `71ee0cf`, the key `read_key_value_pair` gives for a set's entry has the entry's position where the entry has one, as from an iterator, and streams in both | `ExpectedSlotPosition` | it gives the value |
-| `read_stream` on a `short_bytes` slot that has since been overwritten | the length from the cursor and the bytes from the file, so neither value | it gives what the cursor holds |
 | `next` on an array list's iterator, when what it would give is past the end of the list. It stops after giving as many elements as the list has, it skips a slot that's truly empty, and a slice leaves what's past the new end in its blocks. Since `89da8e7` an append writes a `none` slot marked full, which isn't skipped, so only a version 1 file written before it can have this: `[unwritten, 1, 2, 3]` sliced to a size of 2 at `6b93af1` gives 1 and 2 | it gives what `{"array_list_get": 2}` says isn't there | it goes through the positions up to the list's size and no further, so here it gives 1 |
 | `iterator` with `from_key` on a sorted map or set, from a key whose place, its `rank`, is past the collection's `count` (`iterator-from-key-past-size`) | it stops only when its index equals the size, so it goes on to the tree's end | it gives nothing |
 
@@ -827,7 +830,11 @@ it**, as a key's place is the number of keys before it in the tree, which can't 
 than its size. `run` checks it at the `iterator` op, with a `rank` of the key, so a valid script that starts an iterator
 anywhere else isn't touched. An iterator from a position its tree doesn't have was a difference too, until `274418f`, where
 the original raises `InvalidBTreeNode` at the `iterator` from the same descent and leaf check as a read by position, as the
-port does, so the eight scripts on those inputs start an iterator from every position now.
+port does, so the eight scripts on those inputs start an iterator from every position now. Findings 8 and 9 were here too,
+a slot with nothing in it read into a buffer, and a `short_bytes` value streamed from a cursor with no position or after
+its slot was overwritten, until `2b8a980`, where the original does as the port does, by the same changes as the fixes
+branch. So `none-into-buffer`, `stream-short-no-position` and `stream-short-overwritten` are ordinary fixtures since the
+pin moved to `88c63db`.
 
 **A full copy into a file** (D55). Here the port differs by storage kind, not by script, so unlike the reads above,
 valid scripts go on using it. In the original, and in the port's memory storage and a storage of the caller's own, a sync
@@ -841,7 +848,8 @@ beside the old one, which takes the old one's name only once the copy's committe
 that fails raises the same error, and leaves the database as it was before the sync, in every byte, and so does a process
 that dies during it: its committed size, its replica state and its reads are what they were. A copy that succeeds leaves
 the same bytes either way, and one given too few bytes for the two headers raises `InvalidRange` and changes nothing in
-both. A copy that replaces can also fail where the original's can't, when the new file can't be made or given the name,
+both. Since `2b8a980` the original refuses one too short to hold a trailer after them the same way
+(`replicate-copy-too-short`). A copy that replaces can also fail where the original's can't, when the new file can't be made or given the name,
 in a folder the process can't write to or with no room for a second file. That's the port's alone: it raises the
 system's error, and leaves the database as it was.
 
@@ -919,16 +927,16 @@ All of these look like mistakes and all of them are what Zig does. `overwriting-
 
 ### What a later Zig changes
 
-Apart from what this says, all of this document is what Zig does at `274418f`. The manifest gives each fixture's
-`zig_commit`, and its expected file is what that commit does. These fixtures are from the fixes branch, `fix-findings-v3`
-at `6b48d2d`, on `274418f` (https://github.com/rgb/xitdb/tree/fix-findings-v3), as they need its bytes. `tests/zig-commits.txt`
+Apart from what this says, all of this document is what Zig does at `88c63db`. The manifest gives each fixture's
+`zig_commit`, and its expected file is what that commit does. These fixtures are from the fixes branch, `fix-findings-v4`
+at `33ffffc`, on `88c63db` (https://github.com/rgb/xitdb/tree/fix-findings-v4), as they need its bytes. `tests/zig-commits.txt`
 names that commit for each, and `second-zig.sh` runs them against it:
 
 | Fixture | What it needs from there |
 |---|---|
 | `write-if-empty-emptied-slot`, `path-api-edges--port` | Finding 17: `write_if_empty` goes by the slot as it is now, not the snapshot. If the cursor has a position, it reads the slot there when it's called, and it writes if that slot is empty, or if the cursor's own slot is empty and the slot now is a `none`, as an append leaves it. Empty means the tag is `none` and `full` isn't set, so a slot written with `{"slot": null}` isn't empty. A root cursor is as it was. So section 4 and item 9 above don't hold for them |
 | `every-construct-linked--port` | Finding 22: a concat freezes after its join, so what comes after it in that transaction copies the joined nodes |
-| `concat-stale-slot--port` | Finding 22 as well, on the route `tests/undefined/concat-stale-slot` takes: a slot read through a cursor from before the map moved, after two concats, and an append to that list in a later transaction. With the freeze after the join, nothing rewrites a node the old header points at, so the append finishes. At `274418f` it raises `InvalidBTreeNode`, which stays the original's case in `tests/undefined/`. It's the sequence of the issue drafted for upstream, and it comes back to the pin the day the original has the fix |
+| `concat-stale-slot--port` | Finding 22 as well, on the route `tests/undefined/concat-stale-slot` takes: a slot read through a cursor from before the map moved, after two concats, and an append to that list in a later transaction. With the freeze after the join, nothing rewrites a node the old header points at, so the append finishes. At `274418f` and `88c63db` it raises `InvalidBTreeNode`, which stays the original's case in `tests/undefined/`. It's the sequence of the issue drafted for upstream, and it comes back to the pin the day the original has the fix |
 
 A runner's calls don't change for any of this, only what the engine under them does.
 
@@ -1238,6 +1246,27 @@ run them a runner needs `ignoring_root_header` on `recover`, and `InvalidEnumTag
 
 **The two-process writer and the original's reader say what they were built from** (2026-11-17), with `--version`, which
 `two-processes.sh` prints first (section 15). Nothing a script says changes.
+
+**The original moved to `88c63db`** (2026-12-01, brief conformance-11). Upstream's six commits after `274418f` change no
+format version and no call, and this document says what they do where it says `2b8a980`, `c126134`, `595ebcb` or `88c63db`:
+
+- **The split of a sorted branch writes one slot differently.** Since `88c63db` the new right half's first separator slot,
+  which nothing reads, is left empty, where it was a copy of the separator that moves up. A sorted map or set first has a
+  branch split at its 137th new key in ascending order, its 152nd in descending, so six fixtures move, by nine bytes a
+  split and not in length: `deep-sorted`, `deep-sorted-existing`, `iterator-tiers-sorted`, `compact-sorted-separators`,
+  `compact-sorted-history` and `compact-sorted-removed-separators`. A runner whose split copies that slot passed them at
+  `274418f`, and fails them here until it leaves it empty.
+- **Cutting a read-only file raises `NonResizable`** (section 5): `read-only-at-end`, `read-only-leftovers`,
+  `recovery-cut-during-creation-read-only`, which now also opens one a byte bigger than a new database read-only, and
+  `replica-306`, from `gen`.
+- **Findings 8 and 9 are the original's**: `none-into-buffer`, `stream-short-no-position` and `stream-short-overwritten` left
+  `tests/port-differs/` for `tests/valid/` (section 10), and `run` no longer refuses what they do.
+  `expect-end-of-stream-on-bytes-into` stays invalid, for the reason its note gives.
+- **`NonResizable` and `Overflow` can be expected** (section 7), and `InvalidEnumTag`, `InvalidBTreeNode` and `InvalidRange`
+  come from more places. New fixtures hold what no script reached: `linked-concat-overflow`, `replicate-copy-too-short`,
+  `rank-other-kinds`, `hash-map-deeper-than-64`, `hash-map-pair-invalid-tag`, `linked-deeper-than-64` and
+  `sorted-deeper-than-64`. The last three are made by hand, with `raw_write` into the committed data.
+- The fixes branch is `fix-findings-v4` at `33ffffc`, on `88c63db`.
 
 ## 15. A reader in another process
 

@@ -1,6 +1,6 @@
 {
   "format": "xitdb-script/1",
-  "description": "A file opened read-only with bytes past its committed size. Reads work, and a free init can't truncate them, which it doesn't report: they stay until a read-write open and a write. This script can't run on the memory kind.",
+  "description": "A file opened read-only with bytes past its committed size. Reads work, and a free init, which would cut them, raises NonResizable since 2b8a980, where until then it went on without cutting them. Either way they stay until a read-write open and a write. This script can't run on the memory kind.",
   "hash_size": 20,
   "hash_id": "sha1",
   "file_id": "c0f0000000000019",
@@ -12,7 +12,7 @@
     {"op": "count", "on": "root", "expect": 1},
     {"op": "read_path", "on": "root", "path": [{"array_list_get": -1}, {"hash_map_get": {"value": {"sha1": "a"}}}], "as": "c"},
     {"op": "read_uint", "on": "c", "expect": 1},
-    {"op": "write_path", "on": "root", "path": ["array_list_init"], "note": "this truncates on a read-write file, and here silently doesn't"},
+    {"op": "write_path", "on": "root", "path": ["array_list_init"], "expect_error": "NonResizable", "note": "this truncates on a read-write file, and a read-only one can't be cut"},
     {"op": "count", "on": "root", "expect": 1},
     {"op": "read_path", "on": "root", "path": [{"array_list_get": -1}, {"hash_map_get": {"value": {"sha1": "a"}}}], "as": "c"},
     {"op": "read_uint", "on": "c", "expect": 1},
