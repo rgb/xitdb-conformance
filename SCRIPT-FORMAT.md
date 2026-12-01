@@ -612,7 +612,7 @@ Truncating is all a rollback does, so it doesn't undo a write that landed before
 | `InvalidRange` | `read_committed`: a `start` after `end`, an `end` past the committed size, or a `start` above 0 that's before the committed data. `apply_replicated`: a `start` that isn't 0 or the committed size, a `start` whose end, with the bytes' length, passes 2⁶⁴, and at 0, fewer bytes than the database header, the root header and a trailer after them, by the version in the bytes. Until `2b8a980` the trailer wasn't counted, and a copy that short emptied the file and failed with `InvalidDatabase` |
 | `InvalidEnumTag` | a trailer whose checksum verifies but whose root slot has a tag this version doesn't know: `reopen`, and the port's `recover`, which refuses it as opening does and changes nothing. Only a writer that knows more tags than this version writes one, so a script makes it with `raw_write`, checksum and all. Since `88c63db`, also a hash map's lookup, write or remove that reaches a pair whose key or value slot has such a tag, before it compares the hash, which only a damaged file has (`hash-map-pair-invalid-tag`) |
 | `InvalidBTreeNode` | a descent by rank that runs past a leaf's count, below the size its header gives: a read by position (`sorted_map_get_index`, `linked_array_list_get`), an `iterator` with `from_index`, and since `274418f` a linked array list's append, insert, remove, slice and get in a write path. Only a tree whose header disagrees with it has such a position, which takes an undefined use to make (section 10), so a script meets one only in an input made that way. Since `c126134`, also a read, write or `rank` that follows more than 64 nodes down a linked array list's or sorted map's tree, and since `88c63db` a branch node with no children wherever a node is read. Only a damaged file has either (`linked-deeper-than-64`, `sorted-deeper-than-64`) |
-| `Overflow` | since `88c63db`, `linked_array_list_append`, `linked_array_list_insert` and `linked_array_list_concat` when the list's size would pass 2⁶⁴ − 1, before anything is written (`linked-concat-overflow`). And an iterator whose stack runs out, which has a level for each level of a tree, and room for 64 at a hash size of 20: `next`, and `iterator` with `from_index` or `from_key`, which build the stack at once. That takes a tree deeper than any the original writes |
+| `Overflow` | since `88c63db`, `linked_array_list_append`, `linked_array_list_insert` and `linked_array_list_concat` when the list's size would pass 2⁶⁴ − 1, before anything is written (`linked-concat-overflow`). An iterator whose stack runs out raises it too, on a tree deeper than any the original writes, which is for the port to correct ([section 10](#what-the-port-corrects)), so a valid script doesn't name it there |
 
 The engine has more errors than these, like `KeyOffsetExceeded`. Reaching them takes an undefined use, a corrupt file,
 or a call scripts can't make.
@@ -814,7 +814,8 @@ path API. What it does depends on the collection, since only the trees index a n
 ### What the port corrects
 
 The user has decided that the port differs from Zig in these reads from the start, so a valid script can't use them
-(findings 21 and 26 in `director/zig-findings.md`, and the director's ruling on an iterator from a key). A second runner doesn't need to do anything about them, and `run`
+(findings 21 and 26 in `director/zig-findings.md`, the director's ruling on an iterator from a key, and the port's decision
+of 2026-12-01 on an iterator over a tree deeper than its stack). A second runner doesn't need to do anything about them, and `run`
 fails on a script that uses them, unless it's given `--allow-port-differences`. `tests/port-differs/` has a pair of
 scripts for each, one with what Zig does and one with what the port does.
 
@@ -823,6 +824,7 @@ scripts for each, one with what Zig does and one with what the port does.
 | `read_stream` on a slot with nothing in it | `UnexpectedTag` | an empty stream |
 | `next` on an array list's iterator, when what it would give is past the end of the list. It stops after giving as many elements as the list has, it skips a slot that's truly empty, and a slice leaves what's past the new end in its blocks. Since `89da8e7` an append writes a `none` slot marked full, which isn't skipped, so only a version 1 file written before it can have this: `[unwritten, 1, 2, 3]` sliced to a size of 2 at `6b93af1` gives 1 and 2 | it gives what `{"array_list_get": 2}` says isn't there | it goes through the positions up to the list's size and no further, so here it gives 1 |
 | `iterator` with `from_key` on a sorted map or set, from a key whose place, its `rank`, is past the collection's `count` (`iterator-from-key-past-size`) | it stops only when its index equals the size, so it goes on to the tree's end | it gives nothing |
+| `next`, and `iterator` with `from_index` or `from_key`, on a linked array list's or sorted map's tree deeper than the iterator's stack has room for, 64 levels at a hash size of 20, or a cycle, which only a damaged file has (`linked-iterator-deeper-than-64`, `sorted-iterator-deeper-than-64`) | the stack has a level for each level of the tree and follows no count of them, so it raises `Overflow` when it runs out, and again each time `next` is called | it raises `InvalidBTreeNode` at the same ops, the error its reads and writes give for the same tree, and again each time |
 
 The last needs a tree whose header disagrees with it, which only an undefined use makes (section 10: two headers for one
 tree), so a script meets it only on one of the inputs made that way. **It can't happen on a tree whose header agrees with
@@ -834,7 +836,9 @@ port does, so the eight scripts on those inputs start an iterator from every pos
 a slot with nothing in it read into a buffer, and a `short_bytes` value streamed from a cursor with no position or after
 its slot was overwritten, until `2b8a980`, where the original does as the port does, by the same changes as the fixes
 branch. So `none-into-buffer`, `stream-short-no-position` and `stream-short-overwritten` are ordinary fixtures since the
-pin moved to `88c63db`.
+pin moved to `88c63db`. The last row came then too: at `88c63db` a read or write follows 64 nodes at most and raises
+`InvalidBTreeNode` past them, and its iterators don't, which the port has decided not to follow. A full iterator over a
+branch with no children isn't refused by either, as it reads no node as a node: it finds no child, and gives nothing.
 
 **A full copy into a file** (D55). Here the port differs by storage kind, not by script, so unlike the reads above,
 valid scripts go on using it. In the original, and in the port's memory storage and a storage of the caller's own, a sync
@@ -1266,6 +1270,9 @@ format version and no call, and this document says what they do where it says `2
   come from more places. New fixtures hold what no script reached: `linked-concat-overflow`, `replicate-copy-too-short`,
   `rank-other-kinds`, `hash-map-deeper-than-64`, `hash-map-pair-invalid-tag`, `linked-deeper-than-64` and
   `sorted-deeper-than-64`. The last three are made by hand, with `raw_write` into the committed data.
+- **An iterator over a tree deeper than its stack is for the port to correct**, by its decision: `linked-iterator-deeper-than-64`
+  and `sorted-iterator-deeper-than-64` are pairs in `tests/port-differs/` (section 10), on the same hand-made trees, with
+  `Overflow` from the original and `InvalidBTreeNode` from the port. `run` refuses it in a valid script.
 - The fixes branch is `fix-findings-v4` at `33ffffc`, on `88c63db`.
 
 ## 15. A reader in another process

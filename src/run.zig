@@ -1912,6 +1912,15 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
             return position >= iter.core.size;
         }
 
+        /// an iterator has a level of its stack for each level of a tree, and follows no count of
+        /// them, so on a tree deeper than its stack has room for, which only a damaged file has, it
+        /// raises Overflow. The port raises InvalidBTreeNode there, as its reads and writes do for
+        /// the same tree (the port's decision, 2026-12-01)
+        fn iteratorFailed(self: *Self, err: anyerror) anyerror {
+            if (err == error.Overflow) self.portDiffers("an iterator on a tree deeper than its stack has room for");
+            return err;
+        }
+
         /// Cursor.reader raises UnexpectedTag on a slot set to nothing, where the port gives an
         /// empty stream. (A short value it took from the file, by the slot's position, until
         /// 2b8a980, which serves the cursor's own slot as the port does, so that's no longer a
@@ -2310,7 +2319,7 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
                     switch (self.anyCursor(cursorName(op))) {
                         inline .rw, .ro => |c| {
                             const iter = self.arena.create(@TypeOf(c).Iter) catch die("out of memory", .{});
-                            iter.* = try self.makeIterator(c, op);
+                            iter.* = self.makeIterator(c, op) catch |err| return self.iteratorFailed(err);
                             self.bind(op.get("as").?.string, wrapIterator(iter));
                         },
                         else => unreachable,
@@ -2323,7 +2332,7 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
                     const result: ?RO = switch (entry.binding) {
                         inline .iter_rw, .iter_ro => |iter| blk: {
                             self.checkIteratorUse(name, entry);
-                            const next = try iter.next();
+                            const next = iter.next() catch |err| return self.iteratorFailed(err);
                             if (next != null and isPastEndOfList(iter)) self.portDiffers("an iterator giving an element past the end of an array list");
                             break :blk next;
                         },

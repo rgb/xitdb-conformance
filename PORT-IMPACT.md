@@ -684,7 +684,8 @@ and `counted_frozen_clone_remove` still panic from a count that underflows.
 | `rank-other-kinds` | `88c63db` | `rank` on another kind raises `UnexpectedTag`, on nothing it's 0 |
 | `hash-map-deeper-than-64` | `88c63db` | write, read, iterate and remove in a hash map as deep as 64-byte hashes go, 128 levels, with the original's bytes |
 | `hash-map-pair-invalid-tag` | `88c63db` | raise `InvalidEnumTag` from a lookup, write or remove that reaches a pair whose key or value slot has a tag that doesn't exist, before comparing the hash |
-| `linked-deeper-than-64`, `sorted-deeper-than-64` | `c126134`, `595ebcb`, `88c63db` | follow 64 nodes at most and raise `InvalidBTreeNode` past them, on reads, writes and `rank`; raise `Overflow` from an iterator whose stack of 64 levels runs out, the same error each time `next` is called again; refuse a branch with no children |
+| `linked-deeper-than-64`, `sorted-deeper-than-64` | `c126134`, `88c63db` | follow 64 nodes at most and raise `InvalidBTreeNode` past them, on reads, writes and `rank`, on a chain of 65 nodes and on a cycle; walk 64 levels with an iterator; refuse a branch with no children when it's read as a node, and give nothing from a full iterator over it |
+| `tests/port-differs/linked-iterator-deeper-than-64`, `sorted-iterator-deeper-than-64` | `c126134`, `595ebcb` | the pairs of the eleven iterator ops on those trees: the original raises `Overflow` when its iterator's stack runs out, at `next`, again each time it's called, and at the iterator from a position or a key, and the port raises `InvalidBTreeNode` at the same ops (the port's decision, 2026-12-01) |
 
 **The four read-only scripts, if a port may differ.** Each meets `NonResizable` in one place that one thing writes:
 `read-only-at-end` at ops[4], `read-only-leftovers` at ops[7], `recovery-cut-during-creation-read-only` at every
@@ -694,7 +695,7 @@ as the reads the port corrects are: today's script as `<name>.zig.json`, and the
 `<name>.port.json`. `run` gets a guard that refuses, in a valid script, a transaction or a free init on a read-only file with
 bytes past its committed size, and a read-only `reopen` of a file cut off during its creation, `gen` keeps a read-only
 reopen to a file with nothing past its committed size, which changes `replica-306`, and the gate's count of pairs goes from
-three to six. That's a few hours, and a run of `fixtures.sh` and `check.sh`.
+five to eight. That's a few hours, and a run of `fixtures.sh` and `check.sh`.
 
 ## What this doesn't cover
 

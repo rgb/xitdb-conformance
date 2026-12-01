@@ -291,8 +291,8 @@ for script in tests/port-differs/*.zig.json; do
     done
     count=$((count + 1))
 done
-if [ "$count" -ne 3 ]; then
-    echo "tests/port-differs should have 3 behaviours, and it has $count"
+if [ "$count" -ne 5 ]; then
+    echo "tests/port-differs should have 5 behaviours, and it has $count"
     exit 1
 fi
 echo "$count behaviours: Zig does what they say, and a valid script can't use them"
