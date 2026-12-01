@@ -4,7 +4,7 @@
   "initial_size": 57,
   "file_size": 55231,
   "ops": [
-    {"committed_size": 28519, "commit_id": "039ae38fa9bee4c7"},
+    {"committed_size": 28519, "commit_id": "550807a8588bf1c4"},
     {"committed_size": null, "commit_id": null},
     {"committed_size": null, "commit_id": null},
     {"committed_size": null, "commit_id": null},
@@ -44,9 +44,7 @@
     {"committed_size": 28519, "commit_id": null},
     {"committed_size": 28519, "commit_id": null},
     {"committed_size": 28519, "commit_id": null},
-    {"committed_size": 28519, "commit_id": null},
-    {"committed_size": 28519, "commit_id": null},
-    {"committed_size": 55231, "commit_id": "0f566c02de10eb05"},
+    {"committed_size": 55231, "commit_id": "aaacf06c228622f6"},
     {"committed_size": 55231, "commit_id": null},
     {"committed_size": 55231, "commit_id": null},
     {"committed_size": 55231, "commit_id": null}

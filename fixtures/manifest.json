@@ -1,6 +1,6 @@
 {
   "format": "xitdb-fixtures/1",
-  "conformance_commit": "092cffc84e09d6c0615a7c7545208353d3b5564e",
+  "conformance_commit": "f206c95464a67a2bf901fece6d3e5fd45e5c8524",
   "zig_commit": "88c63db52169fec4e377cd1904cd6fee97480766",
   "zig_version": "0.17.1",
   "fixtures": [
