@@ -797,10 +797,11 @@ from_elsewhere=$(grep -c '^[^#]' tests/zig-commits.txt || true)
 valid_fixtures=$(($(find fixtures/valid -name '*.db.sidecar.json' | wc -l | tr -d ' ') - from_elsewhere))
 failing_fixtures=$(find fixtures/failing -name '*.json' | wc -l | tr -d ' ')
 generated=$(find tests/generated -name '*.json' | wc -l | tr -d ' ')
+differs=$(find tests/port-differs -name '*.zig.json' | wc -l | tr -d ' ')
 expect_report "$valid_fixtures with the same bytes, 0 with different bytes, 0 that fail"
 expect_report "$failing_fixtures still fail, and 0 don't"
 expect_report "$(grep -c '^[^#]' tests/zig-only.txt) run on Zig, and 0 fail"
-expect_report "6 as the original does, and 0 as the port does"
+expect_report "$differs as the original does, and 0 as the port does"
 expect_report "28 as they were, and 0 changed"
 expect_report "$generated scripts the same, and 0 different"
 # and what it does with a changed fixture, in copies of what it would change
