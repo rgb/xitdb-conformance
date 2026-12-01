@@ -1,6 +1,6 @@
 {
   "format": "xitdb-script/1",
-  "description": "A script can end with the file open read-only, and with bytes past its committed size. This script can't run on the memory kind.",
+  "description": "A script can end with the file open read-only, and with bytes past its committed size. A free init raises NonResizable there since 2b8a980, as it would have to cut those bytes, and reads work. This script can't run on the memory kind.",
   "hash_size": 20,
   "hash_id": "sha1",
   "file_id": "c0f000000000001a",
@@ -9,7 +9,7 @@
     {"op": "close"},
     {"op": "raw_append", "bytes": "these stay"},
     {"op": "reopen", "read_only": true},
-    {"op": "write_path", "on": "root", "path": ["array_list_init"]},
+    {"op": "write_path", "on": "root", "path": ["array_list_init"], "expect_error": "NonResizable"},
     {"op": "read_path", "on": "root", "path": [{"array_list_get": -1}, {"hash_map_get": {"value": {"sha1": "a"}}}], "as": "c"},
     {"op": "read_uint", "on": "c", "expect": 1}
   ]

@@ -1,0 +1,56 @@
+{
+  "format": "xitdb-sidecar/1",
+  "file_id": "00000000000000c7",
+  "initial_size": 57,
+  "file_size": 29067,
+  "databases": {
+    "main": {"file_id": "00000000000000c7", "file_size": 29067, "trailers": [
+      {"position": 9878, "commit_id": "0bb071887300862e", "file_id": "00000000000000c7"},
+      {"position": 10138, "commit_id": "b7cb1412f5639f51", "file_id": "00000000000000c7"},
+      {"position": 28686, "commit_id": "b50dfaf31caef2c0", "file_id": "00000000000000c7"},
+      {"position": 28864, "commit_id": "0173a38e3c034c93", "file_id": "00000000000000c7"},
+      {"position": 29042, "commit_id": "8e1f83c794b049d4", "file_id": "00000000000000c7"}
+    ]},
+    "counted": {"file_id": "00000000000000c8", "file_size": 18881, "trailers": [
+      {"position": 18670, "commit_id": "f55cd0f2231dd6d5", "file_id": "00000000000000c8"},
+      {"position": 18856, "commit_id": "5b7daf1a01210d91", "file_id": "00000000000000c8"}
+    ]}
+  },
+  "ops": [
+    {"committed_size": 9903, "commit_id": "0bb071887300862e"},
+    {"committed_size": 10163, "commit_id": "b7cb1412f5639f51"},
+    {"committed_size": 28711, "commit_id": "b50dfaf31caef2c0"},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28711, "commit_id": null},
+    {"committed_size": 28889, "commit_id": "0173a38e3c034c93"},
+    {"committed_size": 29067, "commit_id": "8e1f83c794b049d4"},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"committed_size": 29067, "commit_id": null},
+    {"db": "counted", "committed_size": 57, "commit_id": null},
+    {"db": "counted", "committed_size": 18695, "commit_id": "f55cd0f2231dd6d5"},
+    {"db": "counted", "committed_size": 18695, "commit_id": null},
+    {"db": "counted", "committed_size": 18881, "commit_id": "5b7daf1a01210d91"},
+    {"db": "counted", "committed_size": 18881, "commit_id": null}
+  ]
+}

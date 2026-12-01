@@ -104,7 +104,7 @@
     {"op":"close"},
     {"op":"reopen","read_only":true},
     {"op":"read_path","on":"root","path":[{"array_list_get":-1},{"hash_map_get":{"value":{"sha1":"k5"}}}],"expect_null":true},
-    {"op":"write_path","on":"root","path":["array_list_init","array_list_append",{"write":{"uint":1}}],"expect_error":"WriteFailed"},
+    {"op":"write_path","on":"root","path":["array_list_init","array_list_append",{"write":{"uint":1}}],"expect_error":"NonResizable"},
     {"op":"close"},
     {"op":"reopen"},
     {"op":"read_path_slot","on":"root","path":[{"array_list_get":-1}],"as":"s14"},

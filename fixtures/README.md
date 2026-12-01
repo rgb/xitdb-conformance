@@ -6,8 +6,8 @@ What the Swift port of xitdb has to do, byte for byte, as Zig shows it. This is 
 
 It was produced from:
 
-- conformance repository: commit `8c52f098a9b4ba7e46ac60881dd93ce9fd61e0c6`
-- xitdb, the Zig original: commit `274418f6ac1c37bccbe7e8e6f212dc123bca4843`, or the one the manifest gives for that fixture as its `zig_commit`
+- conformance repository: commit `092cffc84e09d6c0615a7c7545208353d3b5564e`
+- xitdb, the Zig original: commit `88c63db52169fec4e377cd1904cd6fee97480766`, or the one the manifest gives for that fixture as its `zig_commit`
 - Zig 0.17.1, with the runner `run` built in debug mode and using the `buffered_file` storage kind
 
 `SCRIPT-FORMAT.md` in the conformance repository describes the scripts, and how to run them.

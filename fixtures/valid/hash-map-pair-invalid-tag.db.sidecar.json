@@ -1,0 +1,27 @@
+{
+  "format": "xitdb-sidecar/1",
+  "file_id": "00000000000000c9",
+  "initial_size": 57,
+  "file_size": 709,
+  "ops": [
+    {"committed_size": 493, "commit_id": "68aa825a6a287c8b"},
+    {"committed_size": null, "commit_id": null},
+    {"committed_size": null, "commit_id": null},
+    {"committed_size": null, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 493, "commit_id": null},
+    {"committed_size": 709, "commit_id": "beca43d3d1502745"},
+    {"committed_size": 709, "commit_id": null},
+    {"committed_size": 709, "commit_id": null}
+  ]
+}
