@@ -304,7 +304,9 @@ made from it. Its expected file is the fixes branch's, as the original at the pi
 at: at `274418f` that append raises `InvalidBTreeNode`, and at `89da8e7` it panicked, which stays the original's case in
 `tests/undefined`. With the freeze after the join nothing rewrites that node, so the append finishes, and the list reads as
 the fifteen elements its header held when it was read, then the one appended. It's the sequence of the issue drafted for
-upstream, and it comes back to the pin's bytes the day the original has the fix.
+upstream, and it comes back to the pin's bytes the day the original has the fix. It's in `tests/from-other-zig` since
+2026-12-02, as it needs the fixes branch and none of the port's guards: on the branch at `6b48d2d` it passes without `--port`,
+with its expected file's bytes, so the manifest marks it `fixes_branch` and not `port_guards`.
 
 **`gen` writes three scripts differently on `d6f3fee`**: `reads-101`, `reads-104` and `reads-110`. That has nothing to do
 with the concat, and their files are the same. On that branch a sorted pair's key cursor has no position (the fix for

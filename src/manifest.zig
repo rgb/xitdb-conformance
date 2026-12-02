@@ -1,4 +1,4 @@
-//! manifest <conformance commit> <zig commit> <zig version> <zig commits file> <script>...
+//! manifest <conformance commit> <zig commit> <zig version> <zig commits file> <port variants folder> <script>...
 //!
 //! Prints fixtures/manifest.json. It is run from inside the fixtures folder with
 //! the scripts as `valid/<name>.json` and `failing/<name>.json`, and lists what
@@ -6,6 +6,12 @@
 //! which of its milestones instead of failing on a part it doesn't have yet.
 //! It also says which Zig commit each one comes from, which is the one given,
 //! unless the zig commits file (tests/zig-commits.txt) says otherwise.
+//!
+//! And it marks what a port that follows the original at that commit can't pass:
+//! `port_guards` for a script in the port variants folder (tests/port-variants),
+//! which needs the Swift port's own guards, and `fixes_branch` for one whose
+//! expected file comes from another commit, which is the fixes branch. check.sh
+//! holds every fixture that has neither to passing on the original without --port.
 //!
 //! The scripts have passed through `run`, so they're well-formed, and this only
 //! fails on what it can't classify, or on a file it would name that isn't there.
@@ -40,6 +46,9 @@ const Features = struct {
     inputs: bool = false,
     // not from the ops alone, but from what the run did: cutShortCopy
     cut_short_copy: bool = false,
+    // not from the ops, but from where the script comes from: what a port that follows the original can't pass
+    port_guards: bool = false,
+    fixes_branch: bool = false,
 
     fn addOps(self: *Features, ops: Json) void {
         for (ops.array.items) |item| {
@@ -81,7 +90,7 @@ const Features = struct {
     fn print(self: Features, w: *Io.Writer) !void {
         var first = true;
         try w.writeAll("[");
-        inline for (.{ "reopen", "recover", "raw_file", "read_only", "iterators", "rank", "byte_stream", "byte_buffers", "several_databases", "compaction", "disk_offsets", "replication", "inputs", "cut_short_copy" }) |name| {
+        inline for (.{ "reopen", "recover", "raw_file", "read_only", "iterators", "rank", "byte_stream", "byte_buffers", "several_databases", "compaction", "disk_offsets", "replication", "inputs", "cut_short_copy", "port_guards", "fixes_branch" }) |name| {
             if (@field(self, name)) {
                 try w.writeAll(if (first) "\"" else ", \"");
                 try w.writeAll(name);
@@ -148,6 +157,11 @@ fn otherDatabases(arena: std.mem.Allocator, sidecar: std.json.ObjectMap) ![]cons
 }
 
 /// every path the manifest names is a file that's here, as a runner goes by them
+fn isFile(io: Io, path: []const u8) bool {
+    Io.Dir.cwd().access(io, path, .{}) catch return false;
+    return true;
+}
+
 fn mustExist(io: Io, path: []const u8) void {
     Io.Dir.cwd().access(io, path, .{}) catch fail("the manifest would name {s}, which isn't here", .{path});
 }
@@ -214,8 +228,8 @@ pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
 
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len < 5) {
-        std.debug.print("usage: manifest <conformance commit> <zig commit> <zig version> <zig commits file> <script>...\n", .{});
+    if (args.len < 6) {
+        std.debug.print("usage: manifest <conformance commit> <zig commit> <zig version> <zig commits file> <port variants folder> <script>...\n", .{});
         std.process.exit(2);
     }
 
@@ -241,7 +255,9 @@ pub fn main(init: std.process.Init) !void {
         args[3],
     });
 
-    for (args[5..], 0..) |path, i| {
+    const port_variants = args[5];
+
+    for (args[6..], 0..) |path, i| {
         const passes = std.mem.startsWith(u8, path, "valid/");
         if (!passes and !std.mem.startsWith(u8, path, "failing/")) fail("{s} isn't in valid/ or failing/", .{path});
         const base = std.fs.path.basename(path);
@@ -300,6 +316,9 @@ pub fn main(init: std.process.Init) !void {
         var features: Features = .{};
         features.addOps(script.get("ops").?);
         features.cut_short_copy = cut_short_copy;
+        const variant = try std.fmt.allocPrint(arena, "{s}/{s}.json", .{ port_variants, name });
+        features.port_guards = passes and isFile(io, variant);
+        features.fixes_branch = other_commits.get(name) != null;
         try w.writeAll(", \"features\": ");
         try features.print(w);
         try w.writeAll("}");

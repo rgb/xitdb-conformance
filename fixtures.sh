@@ -21,6 +21,8 @@ FIXTURES=${FIXTURES:-fixtures}
 ZIG_ORIGINAL=../../xitdb
 # the fixtures that come from another Zig commit, which the runner here can't check
 ZIG_COMMITS=$PWD/tests/zig-commits.txt
+# the port's versions of scripts, which need its own guards, so the manifest marks them port_guards
+PORT_VARIANTS=$PWD/tests/port-variants
 # what the port refuses, so it runs on Zig and isn't a fixture
 ZIG_ONLY=$PWD/tests/zig-only.txt
 # the files scripts start from with raw_load, which are copied as they are
@@ -72,7 +74,7 @@ write_manifest() { # conformance commit, output
         cd "$FIXTURES"
         # a sidecar is a .json file too. the names have no spaces in them
         # shellcheck disable=SC2046
-        "$MANIFEST" "$1" "$ZIG_COMMIT" "$ZIG_VERSION" "$ZIG_COMMITS" $(ls valid/*.json | grep -v '\.db\.sidecar\.json$') failing/*.json
+        "$MANIFEST" "$1" "$ZIG_COMMIT" "$ZIG_VERSION" "$ZIG_COMMITS" "$PORT_VARIANTS" $(ls valid/*.json | grep -v '\.db\.sidecar\.json$') failing/*.json
     ) > "$2"
 }
 
@@ -103,6 +105,11 @@ It was produced from:
   0 that fails once it has begun to write, and what comes after it, which goes by what a copy in place leaves, a
   database without a first commit. A storage that replaces the file on a full copy, as the port's file storages do,
   leaves the database as it was instead, so a runner leaves these scripts out there (\`SCRIPT-FORMAT.md\` section 10).
+  And two say what a port that follows the original can't pass: \`port_guards\`, the Swift port's version of a script,
+  which needs the guards it has and the original doesn't (\`SCRIPT-FORMAT.md\` section 11), and \`fixes_branch\`, a
+  fixture whose expected file comes from the commit its \`zig_commit\` gives, on the fixes branch, and not from the
+  original. Every other fixture that passes is what the original does, and \`check.sh\` in the conformance repository
+  holds it to that.
 - \`valid/<name>.json\`: a script that passes, with \`<name>.db\`, the file Zig wrote, and \`<name>.db.sidecar.json\`, its
   committed sizes and commit IDs. Those called \`<name>--port\` are the port's versions of scripts that pin what it
   refuses. Those called \`safe-*\` come from the generator with \`--port-safe\`. Those called \`gen-<seed>\`, \`reads-<seed>\`, \`compact-<seed>\` and \`replica-<seed>\` come from the generator \`gen\`, and

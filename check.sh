@@ -535,6 +535,59 @@ if [ "$cut_short" != "recover-without-first-commit--port replicate-copy-cut-shor
 fi
 echo "the manifest marks the three scripts that go on from a failed copy"
 
+echo "== what a port that follows the original must pass"
+# the manifest marks what it can't: port_guards for the port's versions of scripts, which need its own guards, and
+# fixes_branch for an expected file from the fixes branch. every other fixture that passes has to be what the original
+# does without --port, byte for byte apart from commit IDs, and each marked port_guards alone has to fail without it, so
+# a program can go by the marks. the README gives the three numbers to another port
+as_original=0
+marked=0
+grep '"outcome": "pass"' fixtures/manifest.json > "$OUT/passing.txt"
+while IFS= read -r line; do
+    name=$(printf '%s\n' "$line" | sed 's/^ *{"name": "\([^"]*\)".*/\1/')
+    script=
+    for dir in scripts tests/valid tests/generated tests/port-variants tests/from-other-zig; do
+        if [ -f "$dir/$name.json" ]; then script=$dir/$name.json; fi
+    done
+    if [ -z "$script" ]; then
+        echo "the manifest names $name, and there's no such script"
+        exit 1
+    fi
+    case "$line" in
+        *'"fixes_branch"'*)
+            marked=$((marked + 1))
+            ;;
+        *'"port_guards"'*)
+            marked=$((marked + 1))
+            if "$RUN" "$script" "$OUT/original.db" > /dev/null 2>&1; then
+                echo "$name is marked port_guards, and it passes on the original without --port"
+                exit 1
+            fi
+            ;;
+        *)
+            "$RUN" "$script" "$OUT/original.db" > /dev/null 2> "$OUT/original.err" || {
+                echo "$name isn't marked, and it fails on the original without --port:"
+                head -n 2 "$OUT/original.err"
+                exit 1
+            }
+            "$DET" "$OUT/original.db" "fixtures/valid/$name.db" > /dev/null || {
+                echo "$name isn't marked, and the original without --port writes other bytes than its expected file"
+                exit 1
+            }
+            as_original=$((as_original + 1))
+            ;;
+    esac
+done < "$OUT/passing.txt"
+passing=$((as_original + marked))
+failing=$(grep -c '"outcome": "fail"' fixtures/manifest.json)
+for said in "$as_original of the $passing fixtures that pass" "all $failing that must fail" "the $marked the manifest marks"; do
+    grep -qF "$said" README.md || {
+        echo "README.md should say \"$said\", as that's what the fixtures are now"
+        exit 1
+    }
+done
+echo "$as_original fixtures pass as the original does, $failing must fail in any runner, and $marked are marked as needing what it doesn't have"
+
 echo "== the fixture check notices drift"
 COPY="$OUT/fixtures-copy"
 fresh_copy() {
@@ -626,7 +679,7 @@ expect_drift "a folder nothing names" "fixtures-copy/older is neither named by t
 fresh_copy
 rm "$COPY/valid/compact-sliced-history--port.v1_one.db"
 here=$PWD
-if (cd "$COPY" && "$here/zig-out/bin/manifest" x x x "$here/tests/zig-commits.txt" valid/compact-sliced-history--port.json) > "$OUT/manifest.out" 2>&1; then
+if (cd "$COPY" && "$here/zig-out/bin/manifest" x x x "$here/tests/zig-commits.txt" "$here/tests/port-variants" valid/compact-sliced-history--port.json) > "$OUT/manifest.out" 2>&1; then
     echo "the manifest named a database that isn't there"
     exit 1
 fi

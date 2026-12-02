@@ -13,10 +13,11 @@ independent of the Swift code.
   that are too long to write by hand, which are named in it.
 - `tests/failing/`: well-formed scripts that must fail in every runner, each for the reason in its description.
 - `tests/from-other-zig/`: scripts that only pass on a later Zig commit, which `tests/zig-commits.txt` names. The gate
-  doesn't run them, and `second-zig.sh` against that commit does. There are none at present, so the folder isn't there:
-  the last, `write-if-empty-emptied-slot`, became a pair in `tests/port-differs/` on 2026-12-02 (brief conformance-12).
-  The two fixtures that still need the fixes branch are variants, in `tests/port-variants/`.
-- `tests/port-variants/`: the port's versions of scripts that pin what it refuses, as `<name>--port`, which `run --port` runs.
+  doesn't run them, and `second-zig.sh` against that commit does. `concat-stale-slot--port` is there, as it needs the
+  fixes branch's concat and none of the port's guards. `write-if-empty-emptied-slot` was, until it became a pair in
+  `tests/port-differs/` on 2026-12-02 (brief conformance-12).
+- `tests/port-variants/`: the port's versions of scripts that pin what it refuses, as `<name>--port`, which `run --port` runs,
+  and which the manifest marks `port_guards`.
   `tests/zig-only.txt` lists what they replace. Those go on running on Zig, and aren't fixtures. Some have no Zig script, or
   one in `tests/invalid/`, as what they do is an undefined use in Zig, and their oracle is Zig without what the port refuses.
 - `tests/inputs/`: files that scripts start from with `raw_load`: version 1 databases the original wrote at `6b93af1`, as
@@ -95,6 +96,22 @@ git config core.hooksPath scripts/git-hooks
 ./check.sh
 zig-out/bin/run scripts/01-list-root-hash-map.json out/01.db
 ```
+
+## For another port
+
+The fixtures are what the Swift port has to do. That's what the original does at `88c63db`, apart from the guards the
+Swift port has and the fixes branch's concat, and it leaves out the pairs in `tests/port-differs/`, where a port may do
+either. So a port that follows the original passes 144 of the 171 fixtures that pass, byte for byte apart from commit IDs,
+and all 98 that must fail. It can't pass the 27 the manifest marks, in each one's `features`:
+
+- `port_guards` (26): the Swift port's versions of scripts, from `tests/port-variants/`, which need guards the original
+  doesn't have (`SCRIPT-FORMAT.md` section 11).
+- `fixes_branch` (2): expected files from the fixes branch, `fix-findings-v4`, which has fixes the original doesn't:
+  `concat-stale-slot--port`, and `every-construct-linked--port`, which is marked `port_guards` as well.
+
+So what to hold such a port to is the manifest less what has either mark. `check.sh` holds the marks to that: each
+fixture that has neither passes on the original without `--port`, with its expected file's bytes, and each marked
+`port_guards` alone fails there.
 
 ## Another Zig
 

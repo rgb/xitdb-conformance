@@ -1314,7 +1314,13 @@ as the original does, or by the slot as it is now, as the Swift port does, and t
 - Item 11 of section 11 said that a free init on a read-only file doesn't report that it can't cut what's past the
   committed size, which stopped being so at `2b8a980`. It says what is now.
 
-A runner needs nothing new. The fixtures are one fewer.
+- The manifest marks what a port that follows the original can't pass, in `features`: `port_guards` for the port's
+  versions of scripts, from `tests/port-variants/`, and `fixes_branch` for an expected file from the fixes branch. A
+  fixture with neither is what the original does without `--port`, and `check.sh` holds it to that. The README of this
+  repository gives the numbers, under "For another port". `concat-stale-slot--port` moved to `tests/from-other-zig/`, as it
+  needs the fixes branch and none of the port's guards.
+
+A runner needs nothing new, and can ignore the two new features. The fixtures are one fewer.
 
 ## 15. A reader in another process
 
