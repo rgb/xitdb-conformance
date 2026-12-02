@@ -1,6 +1,6 @@
 {
   "format": "xitdb-script/1",
-  "description": "Corners of the path API that SCRIPT-FORMAT.md states and a second runner could get wrong. Each is shown to hold in Zig. This is path-api-edges with what the port does: write_if_empty goes by the slot as it is now (the fixes branch, by finding 17's rule), nothing can follow a remove, and an op that fails having written something poisons the transaction.",
+  "description": "Corners of the path API that SCRIPT-FORMAT.md states and a second runner could get wrong. Each is shown to hold in Zig. This is path-api-edges with what the port does: nothing can follow a remove, and an op that fails having written something poisons the transaction. Its corner for write_if_empty through a stale cursor is tests/port-differs/write-if-empty-unseen-value, since the original's author declined finding 17's fix (https://github.com/xit-vcs/xitdb/issues/14).",
   "hash_size": 20,
   "hash_id": null,
   "file_id": "0000000000000000",
@@ -59,12 +59,6 @@
         { "op": "read_uint", "on": "first", "expect_error": "UnexpectedTag", "note": "reads go through the snapshot" },
         { "op": "write_path", "on": "first", "path": [], "as": "first", "note": "and a write_path starts from what the slot holds now" },
         { "op": "read_uint", "on": "first", "expect": 8 },
-
-        { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "wie" } } }], "as": "wie_a" },
-        { "op": "write_path", "on": "wie_a", "path": [], "as": "wie_b" },
-        { "op": "write", "on": "wie_b", "data": { "uint": 1 } },
-        { "op": "write_if_empty", "on": "wie_a", "data": { "uint": 2 }, "note": "write_if_empty goes by the slot as it is now, so it leaves a value that its snapshot can't see" },
-        { "op": "read_path_slot", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "wie" } } }], "expect": { "tag": "uint", "value": 1 } },
 
         { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "frozen" } } }, { "hash_map_init": {} }, { "ctx": { "as": "fz", "ops": [
           { "op": "freeze", "on": "fz" }
