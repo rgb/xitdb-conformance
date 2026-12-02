@@ -13,7 +13,9 @@ independent of the Swift code.
   that are too long to write by hand, which are named in it.
 - `tests/failing/`: well-formed scripts that must fail in every runner, each for the reason in its description.
 - `tests/from-other-zig/`: scripts that only pass on a later Zig commit, which `tests/zig-commits.txt` names. The gate
-  doesn't run them, and `second-zig.sh` against that commit does.
+  doesn't run them, and `second-zig.sh` against that commit does. There are none at present, so the folder isn't there:
+  the last, `write-if-empty-emptied-slot`, became a pair in `tests/port-differs/` on 2026-12-02 (brief conformance-12).
+  The two fixtures that still need the fixes branch are variants, in `tests/port-variants/`.
 - `tests/port-variants/`: the port's versions of scripts that pin what it refuses, as `<name>--port`, which `run --port` runs.
   `tests/zig-only.txt` lists what they replace. Those go on running on Zig, and aren't fixtures. Some have no Zig script, or
   one in `tests/invalid/`, as what they do is an undefined use in Zig, and their oracle is Zig without what the port refuses.
@@ -23,8 +25,10 @@ independent of the Swift code.
   from.
 - `tests/invalid/`: scripts that `run` must reject, before running them or, for an undefined use, when it gets there.
   A second runner never sees these.
-- `tests/port-differs/`: the reads that the port corrects from the start, with what Zig does and what the port does, so
-  that a valid script can't use them, and the gate notices if Zig changes.
+- `tests/port-differs/`: the behaviours in which the port differs from the original, and another port may do either:
+  the reads that the port corrects from the start, and `write_if_empty`, whose fix the original's author declined
+  (https://github.com/xit-vcs/xitdb/issues/14). Each is a pair, with what Zig does and what the port does, so that a
+  fixture can't rely on either side, and the gate notices if Zig changes. Its `README.md` says what each pair is.
 - `tests/undefined/`: what happens with the uses `SCRIPT-FORMAT.md` calls undefined, as scripts and through the
   collection wrappers. Some of it crashes the engine, so none of it is among the fixtures. The `frozen-clone-*` makers
   there made the `sorted-*` and `linked-*` inputs, which the scripts of the same names in `tests/valid/` read, and the

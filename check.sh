@@ -263,8 +263,10 @@ if [ "$count" -lt 12 ]; then
 fi
 echo "$count scripts give the same files with the disk-backed offset map"
 
-echo "== what the port corrects"
-# what these say about Zig has to stay true, and they have to stay out of everything else
+echo "== where the port differs"
+# what these say about Zig has to stay true, and they have to stay out of everything else: run refuses each half
+# without --allow-port-differences, plainly and with --port, which is where the fixtures come from. write_if_empty's
+# are refused only with --port, as four generated scripts only for Zig do what the original does there
 count=0
 for script in tests/port-differs/*.zig.json; do
     name=$(basename "$script" .zig.json)
@@ -281,21 +283,30 @@ for script in tests/port-differs/*.zig.json; do
         exit 1
     fi
     for refused in "$script" "$port"; do
-        status=0
-        "$RUN" "$refused" "$OUT/differs.db" 2> "$OUT/differs.err" || status=$?
-        if [ "$status" -ne 1 ] || ! grep -qE "the port corrects|expect_error can" "$OUT/differs.err"; then
-            echo "$refused should be refused without --allow-port-differences, and its exit status is $status:"
-            head -n 2 "$OUT/differs.err"
-            exit 1
-        fi
+        for mode in --port plain; do
+            case "$mode $name" in
+                "plain write-if-empty-"*) continue ;;
+            esac
+            status=0
+            if [ "$mode" = plain ]; then
+                "$RUN" "$refused" "$OUT/differs.db" 2> "$OUT/differs.err" || status=$?
+            else
+                "$RUN" "$refused" "$OUT/differs.db" --port 2> "$OUT/differs.err" || status=$?
+            fi
+            if [ "$status" -ne 1 ] || ! grep -qE "the port differs|expect_error can" "$OUT/differs.err"; then
+                echo "$refused should be refused without --allow-port-differences ($mode), and its exit status is $status:"
+                head -n 2 "$OUT/differs.err"
+                exit 1
+            fi
+        done
     done
     count=$((count + 1))
 done
-if [ "$count" -ne 5 ]; then
-    echo "tests/port-differs should have 5 behaviours, and it has $count"
+if [ "$count" -ne 7 ]; then
+    echo "tests/port-differs should have 7 behaviours, and it has $count"
     exit 1
 fi
-echo "$count behaviours: Zig does what they say, and a valid script can't use them"
+echo "$count behaviours: Zig does what they say, and no fixture can use them"
 
 echo "== dump"
 DUMP=zig-out/bin/dump

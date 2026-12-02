@@ -1,0 +1,18 @@
+{
+  "format": "xitdb-script/1",
+  "description": "Finding 17, as the port does it, and the fixes branch: write_if_empty goes by the slot as it is now, so through a cursor made on an empty slot it leaves a value written there since through another cursor. The original goes by the cursor's own copy, and its author declined the change (https://github.com/xit-vcs/xitdb/issues/14), so a port may do either, and the suite holds it to neither. This was a corner of path-api-edges--port until 2026-12-02.",
+  "hash_size": 20,
+  "hash_id": "sha1",
+  "file_id": "c0f00000000000f1",
+  "ops": [
+    { "op": "write_path", "on": "root", "path": ["array_list_init", "array_list_append", { "hash_map_init": {} }, { "ctx": { "as": "m", "ops": [
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "wie" } } }], "as": "wie_a" },
+      { "op": "write_path", "on": "wie_a", "path": [], "as": "wie_b", "note": "a second cursor for the same slot" },
+      { "op": "write", "on": "wie_b", "data": { "uint": 1 } },
+      { "op": "slot", "on": "wie_a", "expect": { "tag": "none", "full": false }, "note": "the first keeps the slot as it was, empty: cursors never alias" },
+      { "op": "write_if_empty", "on": "wie_a", "data": { "uint": 2 }, "note": "the port goes by the slot as it is now, so it leaves the value" },
+      { "op": "read_path_slot", "on": "m", "path": [{ "hash_map_get": { "value": { "sha1": "wie" } } }], "expect": { "tag": "uint", "value": 1 } }
+    ] } }] },
+    { "op": "read_path_slot", "on": "root", "path": [{ "array_list_get": -1 }, { "hash_map_get": { "value": { "sha1": "wie" } } }], "expect": { "tag": "uint", "value": 1 }, "note": "and that's what commits" }
+  ]
+}

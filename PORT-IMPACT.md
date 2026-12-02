@@ -49,7 +49,7 @@ what Zig does hasn't changed. `tests/zig-only.txt` lists all 47, with the gate h
 |---|---|---|
 | `04-rollback` | The transaction that used to commit after a failed op is poisoned, and rolled back. A new one shows that an op that failed before writing anything poisons nothing | `89da8e7` |
 | `overwriting-committed-bytes` | Each write through a kept cursor raises `StaleCursor`, an init too, and nothing is overwritten. The writes that only skip an init part raise `ImmutableBytes` (D24): the list's through a fresh cursor, with nothing written before them, and the map's in a transaction of its own, which it poisons, as the get that adds a key writes the entry first. The earlier moment is as it was. It also has a read and a write through a cursor from a rolled-back transaction, and ends with a write from before a `db_freeze` | `89da8e7` |
-| `path-api-edges` | The part after a remove raises `PathPartMustBeAtEnd`. What poisons is in a transaction of its own, so that the other corners go on committing. `write_if_empty` goes by the slot as it is now | `bd6abc3` |
+| `path-api-edges` | The part after a remove raises `PathPartMustBeAtEnd`. What poisons is in a transaction of its own, so that the other corners go on committing | `88c63db` |
 | `path-api-edges-sorted` | The same | `89da8e7` |
 | `every-construct-linked` | What a concat gives back counts as made before it, so it and the cursors from before it raise `StaleCursor`, on each kind of write, an init included. They can still be read. The way on is an init through the transaction's body, and finding 22's pin goes that way | `bd6abc3` |
 | `every-construct-sorted` | Writing a key through a pair raises `CursorNotWriteable` | `89da8e7` |
@@ -59,7 +59,7 @@ what Zig does hasn't changed. `tests/zig-only.txt` lists all 47, with the gate h
 | `held-init-after-freeze`, `held-init-after-root-copy` | Each init through a cursor held from before a freeze raises `StaleCursor` (D24), and the way on is from the transaction's body or through a cursor made from it since the freeze. Nothing is lost, and the clone is as it was | `89da8e7` |
 | `overwriting-committed-bytes-linked`, `overwriting-committed-bytes-sorted` | The write that skips an init part raises `ImmutableBytes`. Through a fresh cursor at the committed collection nothing is written before it, and the same write with the init goes into a copy. Through the moment's map, as in the original, the get copies first, so the transaction is poisoned and rolled back | `89da8e7` |
 
-"From `89da8e7`" means the gate runs it, and that the fixes branch at `bd6abc3` gives the same bytes. Recovering leaves what Zig writes for the
+"From `89da8e7`" means the gate runs it, and that the fixes branch at `bd6abc3` gives the same bytes. "From `88c63db`" means the gate runs it at the pin: `path-api-edges--port` came from the fixes branch, for its corner for `write_if_empty`, until that became a pair (finding 17, below). Recovering leaves what Zig writes for the
 script without the damage: for `recovery-open-errors`, that was compared with a script of only what came after, and only the
 last trailer's commit ID and checksum differ.
 
@@ -84,12 +84,14 @@ valid on both, `body-write-after-freeze`, with what stays refused through the tr
 item 3).
 
 `several-databases` had one write after a `db_freeze` that didn't need to be there, so it comes before it now. It's the
-same bytes, and valid on both. **`write-if-empty-emptied-slot`** and `write-if-empty-unreachable` stay as they were.
+same bytes, and valid on both. `write-if-empty-unreachable` stays as it was, and `write-if-empty-emptied-slot` is a pair in
+`tests/port-differs/` since 2026-12-02 (finding 17, below).
 
 **`gen-fixed.sh` also writes the 42 seeds again with `--port-safe`**, as `safe-*`. They're fixtures, and valid on both.
 
 **What the port fails at the start of its brief**, before any of this is in it: the 14 variants, and
 `write-if-empty-emptied-slot`. Those are what fail without `--port` on the original too, and everything else passes both ways.
+`write-if-empty-emptied-slot` has left the fixtures since, as the original's author declined finding 17's fix.
 
 ## Summary
 
@@ -100,7 +102,7 @@ same bytes, and valid on both. **`write-if-empty-emptied-slot`** and `write-if-e
 | [3](#finding-3-a-structural-slot-as-a-value) | `write` rejects structural tags | 0, and 3 that `run` refuses | 0 | Nothing |
 | [12](#finding-12-parts-after-a-remove) | Parts after a remove are an error | 2 | 0 | Variant, with an error that already exists |
 | [16](#finding-16-a-failed-op-that-left-something-behind) | A failed op that wrote something poisons its transaction | 3 | 12 | Variant, `safe-*` |
-| [17](#finding-17-write_if_empty-and-the-snapshot) | `write_if_empty` goes by the slot as it is now, and writes where the cursor's slot is empty and the slot now is a `none` | 2 | 4 | Done: regenerated from `bd6abc3` |
+| [17](#finding-17-write_if_empty-and-the-snapshot) | `write_if_empty` goes by the slot as it is now, and writes where the cursor's slot is empty and the slot now is a `none` | 2 pairs | 4 | Declined upstream ([issue 14](https://github.com/xit-vcs/xitdb/issues/14)), so a pair each way in `tests/port-differs`, which holds a port to neither side, and only for Zig for the generated ones |
 | [22](#finding-22-the-concat) | A concat freezes after its join | 1 changes | 1 changes | Variants, from the fixes branch |
 | [23](#finding-23-a-cursors-freeze) | A freeze holds for every cursor | 2 of 6 change, in the prototype | 2 of 17 change | Deferred, so nothing happens |
 | [28](#finding-28-compacting-a-history-with-no-last-moment) | Compacting a history with no last moment is refused | 1 | 0 | Variant |
@@ -228,32 +230,35 @@ now is a `none`, and it holds back otherwise. The second half came on 2026-11-14
 held back after an append, whose slot in the file is a `none` marked full, which is what makes an unwritten element count, for
 array lists since `89da8e7`, while the cursor's own copy is empty. Upstream writes there, and so does the port (`write-if-empty-append`).
 Nothing raises an error, but what's written changes, so **no script can show this without a Zig that has the change**, which is
-`fix-findings-v3` at `6b48d2d`, on `274418f`, and was `fix-findings-v2` at `bd6abc3`, on `89da8e7`, until the pin moved. There are
-two directions:
+`fix-findings-v4` at `33ffffc`, on `88c63db`. **The original's author declined the change** on 2026-12-02
+([issue 14](https://github.com/xit-vcs/xitdb/issues/14)): the low-level API isn't meant to protect a caller from misuse, and an
+extra read in every `writeIfEmpty` isn't the right tradeoff. The user decided the same day that the port keeps its rule. So it's
+a difference for good, which another port may take either way, and the suite holds a port to neither side: `run --port`
+refuses either direction (`SCRIPT-FORMAT.md` section 10), so no fixture can rely on it. There are two directions:
 
 Where the snapshot is empty and the slot holds a value, so the original overwrites a value it can't see, and the port leaves it:
 
 <!-- list 17-overwrites -->
 - `tests/generated`: compact-203 (1), gen-16 (1), reads-101 (1), reads-107 (1)
-- `tests/valid`: path-api-edges (1)
+- `tests/port-differs`: write-if-empty-unseen-value.port (1), write-if-empty-unseen-value.zig (1)
 <!-- end -->
 
 Where the snapshot has something and the slot is empty, so the original holds back, and the port writes:
 
 <!-- list 17-holds-back -->
-- `tests/from-other-zig`: write-if-empty-emptied-slot (3)
+- `tests/port-differs`: write-if-empty-emptied-slot.port (3), write-if-empty-emptied-slot.zig (3)
 <!-- end -->
 
-**This has been done.** `tests/zig-commits.txt` says which expected files come from the fixes branch. The prototype's prediction held
-for every script. The fixtures have the first direction in these two scripts, and in no generated one, as `gen --port-safe` keeps
-off it:
+**What became of each script.** Until brief conformance-12 the fixtures had the port's rule, from the fixes branch, which a port
+that follows the original failed. The prototype's prediction had held for every script:
 
-| Script | On the fixes branch | What happened |
+| Script | Until 2026-12-02 | Now |
 |---|---|---|
-| `compact-203`, `gen-16`, `reads-107`, `reads-101` | different bytes for the first three, and the same for the last | Only for Zig, as each has stale writes too |
-| `path-api-edges` | fails at the read after the write, which expects the overwritten value | Only for Zig, as the gate and `mutants.sh` run it on the original. `path-api-edges--port` has that read and the note before it turned round |
-| `write-if-empty-emptied-slot` | new | The second direction, in `tests/from-other-zig` as it fails on the original. Its `none` written behind a cursor made on an empty slot writes, by the refined rule, as on the original |
-| `write-if-empty-unreachable` | new | Where it looks like the second direction and isn't, in `tests/valid` as it has the same bytes on both |
+| `compact-203`, `gen-16`, `reads-107`, `reads-101` | Only for Zig, as each has stale writes too. On the fixes branch, different bytes for the first three, and the same for the last | The same. They go on running on Zig without `--port`, which is why `run` refuses this only with it |
+| `path-api-edges` | Only for Zig. Its corner for this failed on the fixes branch at the read after the write, which expected the overwritten value | Without that corner, which is `tests/port-differs/write-if-empty-unseen-value.zig` now |
+| `path-api-edges--port` | A fixture from the fixes branch, with that read and the note before it turned round | Without the corner, which is `write-if-empty-unseen-value.port`, and from `88c63db`, as nothing else in it is something the fixes branch changes |
+| `write-if-empty-emptied-slot` | The second direction, a fixture from the fixes branch in `tests/from-other-zig`, as it failed on the original. Its `none` written behind a cursor made on an empty slot writes, by the refined rule, as on the original | A pair: `write-if-empty-emptied-slot.port` is the script as it was, and `.zig` has the same ops with what the original does |
+| `write-if-empty-unreachable` | Where it looks like the second direction and isn't, in `tests/valid` as it has the same bytes on both | The same, as are `write-if-empty-append` and `root-write-if-empty`: the two rules agree there |
 
 **The second direction can't be reached through the wrappers alone in one transaction.** A remove empties the map's own
 slot for the key, and leaves the pair as it was. So a value cursor from `putCursor` points at something that's unreachable
@@ -702,7 +707,7 @@ five to eight. That's a few hours, and a run of `fixtures.sh` and `check.sh`.
 - **Finding 24** goes when finding 1's guard comes in, except by the internal path API. `tests/dump/dangling` is the only
   script that does this, and `gen` keeps away from it.
 - **The fixes the port already has**, which are 21 and 26, are in `tests/port-differs/`, and no valid script relies on
-  them. 8 and 9 were too, until the original took them in `2b8a980`. Findings 10, 11 and 15 are the same: `run` and `check.sh` keep them out of the scripts.
+  them. So is 17's, which the original's author declined. 8 and 9 were too, until the original took them in `2b8a980`. Findings 10, 11 and 15 are the same: `run` and `check.sh` keep them out of the scripts.
 - **The notes go by what a script does, not what it means.** A script is listed if it does the thing, even if it makes no
   difference to its bytes, like `reads-101`. And "a cursor made before a freeze" is by name: two names for one slot count
   separately.

@@ -1,5 +1,6 @@
 # Scripts the port refuses, so they aren't fixtures. The gate goes on running them on Zig, and mutants.sh uses them, and
-# the gate fails if run --port lets one through. Each line is the script's name, and what it first stops at.
+# the gate fails if run --port lets one through. Each line is the script's name, and what run --port first stops at: the
+# port's error, or write_if_empty where the two rules for it disagree, which no fixture can rely on (tests/port-differs).
 04-rollback PoisonedTransaction
 compact-roots EmptyLastMoment
 every-construct-linked StaleCursor
@@ -37,7 +38,7 @@ gen-6 StaleCursor
 gen-7 StaleCursor
 gen-8 PoisonedTransaction
 gen-9 PoisonedTransaction
-reads-101 StaleCursor
+reads-101 write_if_empty
 reads-102 StaleCursor
 reads-103 StaleCursor
 reads-104 StaleCursor

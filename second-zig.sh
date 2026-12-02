@@ -190,7 +190,7 @@ done
 echo "$still still fail, and $now_pass don't"
 
 echo
-echo "== what the port corrects"
+echo "== where the port differs"
 as_zig=0
 as_port=0
 for script in tests/port-differs/*.zig.json; do

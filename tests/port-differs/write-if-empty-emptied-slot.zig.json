@@ -1,0 +1,59 @@
+{
+  "format": "xitdb-script/1",
+  "description": "Finding 17, as the original does it: write_if_empty goes by the cursor's own copy of its slot, so where that copy has something and the slot has since been emptied in place, it holds back. Its author declined the change to go by the slot as it is now (https://github.com/xit-vcs/xitdb/issues/14), so a port may do either, and the suite holds it to neither. A remove empties the map's own slot for a key, which a kv_pair cursor points at, and the cursor keeps the pair it had. The last is a cursor made on an empty slot, with a none written there since, which writes, as the port's does too.",
+  "hash_size": 8,
+  "hash_id": null,
+  "file_id": "c0f000000000001c",
+  "ops": [
+    { "op": "write_path", "on": "root", "path": ["array_list_init", "array_list_append", { "hash_map_init": {} }, { "ctx": { "as": "m", "ops": [
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a1" } } }, { "write": { "uint": 1 } }], "note": "the last digit of a hash chooses the slot in the map's first block, so these three have one each" },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a2" } } }, { "write": { "uint": 2 } }] },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a3" } } }, { "write": { "uint": 3 } }] },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000015" } } }, { "write": { "uint": 4 } }], "note": "and these three share a slot there, so they have a block of their own, by the digit before it" },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000025" } } }, { "write": { "uint": 5 } }] },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000035" } } }, { "write": { "uint": 6 } }] },
+
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "kv_pair": { "hex": "00000000000000a1" } } }], "as": "written_none" },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "kv_pair": { "hex": "00000000000000a2" } } }], "as": "written_uint" },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "kv_pair": { "hex": "0000000000000015" } } }], "as": "in_its_block" },
+      { "op": "slot", "on": "written_none", "expect": { "tag": "kv_pair" } },
+      { "op": "slot", "on": "written_uint", "expect": { "tag": "kv_pair" } },
+      { "op": "slot", "on": "in_its_block", "expect": { "tag": "kv_pair" } },
+
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_remove": { "hex": "00000000000000a1" } }] },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_remove": { "hex": "00000000000000a2" } }] },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_remove": { "hex": "0000000000000015" } }], "note": "two keys stay in that block, so it stays, and the remove empties the slot in it" },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a1" } } }], "expect_null": true },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a2" } } }], "expect_null": true },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000015" } } }], "expect_null": true },
+
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a4" } } }], "as": "written_none_since", "note": "the other direction, for what empty means: the snapshot here is empty, and a none is written since" },
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a4" } } }, { "write": { "slot": null } }] },
+
+      { "op": "write_if_empty", "on": "written_none", "data": { "slot": null } },
+      { "op": "write_if_empty", "on": "written_uint", "data": { "uint": 9 } },
+      { "op": "write_if_empty", "on": "in_its_block", "data": { "slot": null } },
+      { "op": "write_if_empty", "on": "written_none_since", "data": { "uint": 9 }, "note": "the cursor's own slot is empty, so the original writes, whatever the slot holds now" },
+
+      { "op": "slot", "on": "written_none", "expect": { "tag": "kv_pair" }, "note": "the original holds back, as the cursor's copy has the pair, and the cursor keeps that copy" },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a1" } } }], "expect_null": true },
+      { "op": "read_uint", "on": "written_uint", "expect_error": "UnexpectedTag", "note": "a read goes by that copy too, which is a pair" },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a2" } } }], "expect_null": true, "note": "the map's slot is still empty" },
+      { "op": "slot", "on": "in_its_block", "expect": { "tag": "kv_pair" } },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000015" } } }], "expect_null": true },
+      { "op": "read_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "0000000000000025" } } }], "as": "beside" },
+      { "op": "read_uint", "on": "beside", "expect": 5 },
+      { "op": "read_path_slot", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a4" } } }], "expect": { "tag": "uint", "value": 9 } },
+
+      { "op": "write_path", "on": "m", "path": [{ "hash_map_get": { "value": { "hex": "00000000000000a1" } } }, { "write": { "uint": 7 } }], "note": "and a key can still go where the remove left the slot empty" }
+    ] } }] },
+
+    { "op": "read_path", "on": "root", "path": [{ "array_list_get": -1 }, { "hash_map_get": { "value": { "hex": "00000000000000a1" } } }], "as": "put_back" },
+    { "op": "read_uint", "on": "put_back", "expect": 7 },
+    { "op": "read_path", "on": "root", "path": [{ "array_list_get": -1 }, { "hash_map_get": { "value": { "hex": "00000000000000a2" } } }], "expect_null": true },
+    { "op": "read_path", "on": "root", "path": [{ "array_list_get": -1 }, { "hash_map_get": { "value": { "hex": "00000000000000a3" } } }], "as": "untouched" },
+    { "op": "read_uint", "on": "untouched", "expect": 3 },
+    { "op": "read_path", "on": "root", "path": [{ "array_list_get": -1 }, { "hash_map_get": { "value": { "hex": "0000000000000035" } } }], "as": "beside_too" },
+    { "op": "read_uint", "on": "beside_too", "expect": 6 }
+  ]
+}

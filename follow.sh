@@ -109,7 +109,7 @@ while [ "$step" -le "$last" ]; do
     compare "fixtures" valid "$before" "$after"
     compare "scripts only for Zig" zig-only "$before" "$after"
     compare_lines "failing scripts" failing.txt "$before" "$after"
-    compare_lines "what the port corrects" differs.txt "$before" "$after"
+    compare_lines "where the port differs" differs.txt "$before" "$after"
     compare_lines "tests/undefined" undefined.txt "$before" "$after"
     gen=""
     for script in "$after"/gen/*.json; do

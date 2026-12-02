@@ -1350,30 +1350,55 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
             }
         }
 
+        const WriteIfEmptyDisagreement = enum { overwrites, holds_back };
+
         /// write_if_empty goes by the snapshot. the port writes when the slot as it is now is empty,
         /// or when the snapshot is empty and the slot now is a none, as an append leaves it, and
-        /// otherwise it holds back (finding 17's rule as refined on 2026-11-14)
-        fn noteWriteIfEmpty(self: *Self, name: []const u8) !void {
-            if (!self.note_port_changes or isKey(name, "root")) return;
-            const entry = self.env.getPtr(name) orelse return;
+        /// otherwise it holds back (finding 17's rule as refined on 2026-11-14). this says where the
+        /// two disagree: the original overwrites a value its snapshot can't see, or holds back from
+        /// a slot emptied since
+        fn writeIfEmptyDisagrees(self: *Self, name: []const u8) !?WriteIfEmptyDisagreement {
+            if (isKey(name, "root")) return null;
+            const entry = self.env.getPtr(name) orelse return null;
             const cursor = switch (entry.binding) {
                 .rw => |c| c,
-                else => return,
+                else => return null,
             };
-            const position = cursor.slot_ptr.position orelse return;
-            if (position == ROOT_HEADER_START) return;
+            const position = cursor.slot_ptr.position orelse return null;
+            if (position == ROOT_HEADER_START) return null;
             var reader = cursor.db.core.reader();
             try reader.seekTo(position);
             var bytes: [9]u8 = undefined;
             try reader.interface.readSliceAll(&bytes);
             const current: Slot = @bitCast(std.mem.readInt(u72, &bytes, .big));
-            if (cursor.slot_ptr.slot.empty() and !current.empty() and current.tag != .none) self.noteChange("17-overwrites");
-            if (!cursor.slot_ptr.slot.empty() and current.empty()) self.noteChange("17-holds-back");
+            if (cursor.slot_ptr.slot.empty() and !current.empty() and current.tag != .none) return .overwrites;
+            if (!cursor.slot_ptr.slot.empty() and current.empty()) return .holds_back;
+            return null;
         }
 
-        /// the behaviours a valid script can't use, because the port corrects them
+        fn noteWriteIfEmpty(self: *Self, name: []const u8) !void {
+            if (!self.note_port_changes) return;
+            if (try self.writeIfEmptyDisagrees(name)) |disagreement| switch (disagreement) {
+                .overwrites => self.noteChange("17-overwrites"),
+                .holds_back => self.noteChange("17-holds-back"),
+            };
+        }
+
+        /// the original's author declined finding 17's fix (https://github.com/xit-vcs/xitdb/issues/14),
+        /// so a port may go either way, and a fixture can't rely on either. fixtures only ever come from
+        /// run --port, so that's where this refuses: without it, a script only for Zig may still do
+        /// what the original does, as four generated ones do. a slot that can't be read is left to
+        /// the engine, which doesn't read it
+        fn checkWriteIfEmpty(self: *Self, name: []const u8) void {
+            if (!port_mode) return;
+            if (self.writeIfEmptyDisagrees(name) catch null) |_|
+                self.portDiffers("write_if_empty where the cursor's own slot and the slot as it is now disagree about being empty");
+        }
+
+        /// the behaviours a valid script can't use, because the port differs from the original in them
+        /// (tests/port-differs)
         fn portDiffers(self: *Self, what: []const u8) void {
-            if (!self.allow_port_differences) die("{s} is a behaviour the port corrects, so a valid script can't use it", .{what});
+            if (!self.allow_port_differences) die("{s} is a behaviour in which the port differs from the original, so a valid script can't use it", .{what});
         }
 
         // values
@@ -2160,6 +2185,7 @@ fn Runner(comptime kind: xitdb.DatabaseKind, comptime HashInt: type) type {
                     self.writes += 1;
                     self.noteWrite(.write_if_empty, cursorName(op), null);
                     try self.noteWriteIfEmpty(cursorName(op));
+                    self.checkWriteIfEmpty(cursorName(op));
                     const data = self.parseDataAllowing(op.get("data").?, port_mode);
                     try self.rwPointer(cursorName(op)).writeIfEmpty(data);
                 },
